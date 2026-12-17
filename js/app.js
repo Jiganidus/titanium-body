@@ -45,10 +45,20 @@ function todaysRecipe(b = activeBuild()) {
 }
 function stepName(s) { return s.name || exInfo(s.ex)?.n || (s.t === 'rest' ? 'Rest' : 'Exercise'); }
 async function saveProfile(patch) { S.profile = await db.saveProfile({ ...S.profile, ...patch }); }
-function go(route) {
-  if (S.dirty && route !== S.route && !confirm('Leave without saving this recipe?')) return;
+async function go(route) {
+  if (S.dirty && route !== S.route && !(await confirmBox('Leave without saving this recipe?', 'Leave'))) return;
   if (route !== S.route) { S.dirty = false; S.draft = null; }
   S.route = route; location.hash = route; render(); window.scrollTo(0, 0);
+}
+function confirmBox(msg, ok = 'OK', danger = false) {
+  return new Promise(res => {
+    const bg = document.createElement('div'); bg.className = 'sheet-bg confirm-bg';
+    bg.innerHTML = `<div class="sheet" style="border-radius:18px;margin:0 12px 24px;border-bottom:1px solid var(--line2)"><p style="margin:4px 2px 14px;font-size:16px">${esc(msg)}</p>
+      <div class="row"><button class="btn grow" data-r="0">Cancel</button><button class="btn grow ${danger ? 'danger' : 'primary'}" data-r="1">${esc(ok)}</button></div></div>`;
+    bg.style.zIndex = 80;
+    bg.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b || e.target === bg) { e.stopPropagation(); bg.remove(); res(b?.dataset.r === '1'); } });
+    document.body.appendChild(bg);
+  });
 }
 function sheet(html, onMount) {
   closeSheet();
@@ -60,7 +70,7 @@ function sheet(html, onMount) {
   onMount?.(bg.querySelector('.sheet'));
   return bg.querySelector('.sheet');
 }
-function closeSheet() { document.querySelectorAll('.sheet-bg').forEach(e => e.remove()); }
+function closeSheet() { document.querySelectorAll('.sheet-bg:not(.confirm-bg)').forEach(e => e.remove()); }
 function topbar(title, right = '') {
   return `<div class="topbar"><button class="iconbtn" data-act="go" data-arg="home" aria-label="Back">${icon('back', 24)}</button><h2>${esc(title)}</h2><div style="width:42px">${right}</div></div>`;
 }
@@ -105,7 +115,7 @@ async function importStarterBuild(key) {
 function render() {
   if (!db.me() || !S.profile) return renderOnboarding();
   const r = S.route.split('/')[0];
-  const fn = { home: renderHome, workout: renderWorkout, stats: renderStats, groups: renderGroups, settings: renderSettings, browse: renderBrowse }[r] || renderHome;
+  const fn = { home: renderHome, workout: renderWorkout, stats: renderStats, groups: renderGroups, prefs: renderSettings, browse: renderBrowse }[r] || renderHome;
   fn();
 }
 
@@ -144,7 +154,7 @@ function renderHome() {
         <button class="picker" data-act="pick-build"><span class="tag">Build</span><span class="ellipsis">${esc(b?.name || 'Create a build')}</span>${icon('down', 16)}</button>
         <button class="picker" data-act="pick-recipe"><span class="tag steel">Recipe</span><span class="ellipsis">${esc(r?.name || (b ? 'Add a recipe' : '—'))}</span>${icon('down', 16)}</button>
       </div>
-      <button class="iconbtn" data-act="go" data-arg="settings" aria-label="Settings">${icon('gear', 26)}</button>
+      <button class="iconbtn" data-act="go" data-arg="prefs" aria-label="Settings">${icon('gear', 26)}</button>
     </div>
     <div class="avatar-stage"><div class="beam"></div><img src="${avatarSrc(S.profile.sex, count)}" alt="Your avatar"></div>
     <div class="who">
@@ -295,9 +305,9 @@ function bindWorkoutInputs() {
     await saveProfile({ active_build: e.target.value, rest_days: S.builds.find(x => x.id === e.target.value)?.rest_days || [] });
     renderWorkout();
   });
-  document.getElementById('w-recipe')?.addEventListener('change', e => {
+  document.getElementById('w-recipe')?.addEventListener('change', async e => {
     const v = e.target.value;
-    if (S.dirty && !confirm('Discard unsaved changes?')) { e.target.value = d.id || ''; return; }
+    if (S.dirty && !(await confirmBox('Discard unsaved changes?', 'Discard', true))) { e.target.value = d.id || ''; return; }
     S.dirty = false;
     S.draft = v === '__new' ? newRecipe() : clone(recipe(v));
     renderWorkout();
@@ -716,7 +726,7 @@ const A = {
     } catch (e) { btn.disabled = false; toast('Could not save: ' + e.message); }
   },
   async 'b-del'() {
-    if (!confirm(`Delete the build "${bdraft.name}"? Your recipes and history stay.`)) return;
+    if (!(await confirmBox(`Delete the build "${bdraft.name}"? Your recipes and history stay.`, 'Delete', true))) return;
     await db.deleteBuild(bdraft.id); S.builds = S.builds.filter(b => b.id !== bdraft.id);
     if (S.profile.active_build === bdraft.id) await saveProfile({ active_build: S.builds[0]?.id || null, rest_days: S.builds[0]?.rest_days || [] });
     closeSheet(); render();
@@ -765,7 +775,7 @@ const A = {
   async 'w-save-close'(_, btn) { if (await saveDraft(btn)) closeSheet(); },
   async 'w-copy'() { await copyRecipe(S.draft.id, false); },
   async 'w-del'() {
-    if (!confirm(`Delete "${S.draft.name}"? This can't be undone.`)) return;
+    if (!(await confirmBox(`Delete "${S.draft.name}"? This can't be undone.`, 'Delete', true))) return;
     await db.deleteRecipe(S.draft.id);
     S.recipes = S.recipes.filter(r => r.id !== S.draft.id);
     for (const b of S.builds.filter(b => b.recipe_ids.includes(S.draft.id))) { b.recipe_ids = b.recipe_ids.filter(x => x !== S.draft.id); await db.saveBuild(b); }
@@ -795,7 +805,7 @@ const A = {
     try { await db.addWeighin({ build_id: activeBuild().id, kg: Math.round(kg * 10) / 10, day: dayKey() }); closeSheet(); loadWeighins(); toast('Weigh-in saved.'); }
     catch (e) { btn.disabled = false; toast('Could not save: ' + e.message); }
   },
-  async 'weigh-del'(id) { if (!confirm('Delete this weigh-in?')) return; await db.deleteWeighin(id); loadWeighins(); },
+  async 'weigh-del'(id) { if (!(await confirmBox('Delete this weigh-in?', 'Delete', true))) return; await db.deleteWeighin(id); loadWeighins(); },
   async 'g-create'(_, btn) {
     const n = document.getElementById('g-name').value.trim(); if (!n) return toast('Name your group.');
     btn.disabled = true;
@@ -810,7 +820,7 @@ const A = {
   },
   async 'g-leave'(id) {
     const g = S.groups.find(x => x.id === id);
-    if (!confirm(`Leave ${g.name}?`)) return;
+    if (!(await confirmBox(`Leave ${g.name}?`, 'Leave', true))) return;
     await db.leaveGroup(id); await loadMine(); renderGroups();
   },
   'g-share'(id) {
@@ -821,15 +831,15 @@ const A = {
   async 'st-save'() { const n = document.getElementById('st-name').value.trim(); if (!n) return toast('Enter a name.'); await saveProfile({ name: n, sex: S.profile.sex }); toast('Profile saved.'); },
   'st-toggle'(key) { saveVoice({ [key]: !voice.voiceSettings()[key] }); renderSettings(); },
   'st-test'() { voice.unlockAudio(); setTimeout(() => { voice.beep(880); voice.speak('Three, two, one. Go! Pull-ups.'); }, 120); },
-  async 'st-reset'() { if (!confirm('Delete all test data on this device?')) return; localStorage.clear(); location.reload(); },
+  async 'st-reset'() { if (!(await confirmBox('Delete all test data on this device?', 'Delete', true))) return; localStorage.clear(); location.reload(); },
   start() { startWorkout(); },
   'p-pause'() { P?.togglePause(); },
   'p-back'() { P?.back(); },
-  'p-skip'() {
-    if (P?.phase === 'run' && P.step.t === 'ex' && !P.skippedExercise && !confirm('Skip this exercise? Today won\'t count towards your streak.')) return;
+  async 'p-skip'() {
+    if (P?.phase === 'run' && P.step.t === 'ex' && !P.skippedExercise && !(await confirmBox('Skip this exercise? Today won\'t count towards your streak.', 'Skip'))) return;
     P?.skip();
   },
-  'p-quit'() { if (confirm('Quit this workout? It won\'t count.')) closePlayer(); },
+  async 'p-quit'() { if (await confirmBox('Quit this workout? It won\'t count.', 'Quit', true)) closePlayer(); },
   async 'p-retry'() { await finishWorkout(P || { skippedExercise: false }); },
   'p-close'() { closePlayer(); },
 };
@@ -854,7 +864,7 @@ async function saveDraft(btn) {
 async function shareLink(text, url) {
   try { if (navigator.share) { await navigator.share({ title: 'Titanium Body', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Link copied. Paste it to your friends.'); }
-  catch { prompt('Copy this link:', url); }
+  catch { sheet(`<h3 class="mb">Copy this link</h3><input readonly value="${esc(url)}" onfocus="this.select()"><p class="small muted">Press and hold to copy, then send it to your friends.</p>`); }
 }
 async function handleClick(e) {
   const t = e.target.closest('[data-act]'); if (!t) return;
@@ -869,7 +879,7 @@ async function handlePendingJoin(auto) {
   const code = sessionStorage.getItem('tb_join'); if (!code) return;
   sessionStorage.removeItem('tb_join');
   try {
-    if (!auto && !confirm(`Join the group with code ${code}?`)) return;
+    if (!auto && !(await confirmBox(`Join the group with code ${code}?`, 'Join'))) return;
     const g = await db.joinGroup(code); await loadMine(); toast(`You joined ${g.name}.`);
   } catch (e) { toast('Could not join: ' + e.message); }
 }
@@ -901,7 +911,7 @@ async function handleSharedRecipe() {
     $app.innerHTML = `<div class="screen"><div class="brand mt2">TITANIUM BODY</div><div class="card mt2">Couldn't load: ${esc(e.message)}<br><button class="btn mt" onclick="location.reload()">Try again</button></div></div>`;
   }
   window.addEventListener('hashchange', () => { const r = location.hash.slice(1) || 'home'; if (r !== S.route) { S.route = r; S.draft = null; S.dirty = false; closeSheet(); render(); } });
-  if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { if (S.route === 'settings') renderSettings(); };
+  if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { if (S.route === 'prefs') renderSettings(); };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
 
