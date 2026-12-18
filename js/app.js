@@ -1,8 +1,8 @@
-import * as db from './db.js?v=7';
-import { icon, ICON_CHOICES } from './icons.js?v=7';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=7';
-import { Player } from './player.js?v=7';
-import * as voice from './voice.js?v=7';
+import * as db from './db.js?v=8';
+import { icon, ICON_CHOICES } from './icons.js?v=8';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=8';
+import { Player } from './player.js?v=8';
+import * as voice from './voice.js?v=8';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -11,6 +11,18 @@ const S = {
   route: 'home', draft: null, dirty: false, peers: new Map(), peerDone: [],
 };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ACCENTS = [['orange', 'Orange', '#ff6a1a'], ['red', 'Red', '#eb2d3a'], ['blue', 'Blue', '#2d6eff'], ['cyan', 'Cyan', '#00c8de'], ['purple', 'Purple', '#9652ff']];
+let curAccent = (() => { try { return localStorage.getItem('tb_accent'); } catch { return null; } })() || 'orange';
+function accent() { return curAccent; }
+function applyAccent(k = accent()) {
+  curAccent = k;
+  if (k === 'orange') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = k;
+  try { localStorage.setItem('tb_accent', k); } catch { }
+  const hex = (ACCENTS.find(a => a[0] === k) || ACCENTS[0])[2];
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#0d0e10');
+  return hex;
+}
+applyAccent();
 const localDay = ts => ts ? dayKey(new Date(ts)) : '2000-01-01';
 const clone = o => JSON.parse(JSON.stringify(o));
 const mins = s => s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`;
@@ -89,6 +101,7 @@ async function loadMine() {
   const profs = await db.getProfiles(peerIds);
   S.peers = new Map(profs.map(p => [p.id, p]));
   voice.setVoiceSettings(S.profile?.settings?.voice);
+  if (S.profile?.settings?.accent) applyAccent(S.profile.settings.accent);
 }
 
 // ================================================================ starter import
@@ -593,9 +606,9 @@ function weighChart(ws, target) {
   const y = v => H - 18 - (v - lo) / (hi - lo) * (H - 40);
   const pts = ws.map((w, i) => `${x(i)},${y(+w.kg)}`).join(' ');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-    ${target ? `<line x1="8" x2="${W - 8}" y1="${y(+target)}" y2="${y(+target)}" stroke="#ff8a3d" stroke-dasharray="5 5" stroke-width="1.2"/><text x="${W - 8}" y="${y(+target) - 5}" fill="#ff8a3d" font-size="11" text-anchor="end">Target ${target} kg</text>` : ''}
-    <polyline points="${pts}" fill="none" stroke="#ff6a1a" stroke-width="2.5" stroke-linejoin="round"/>
-    ${ws.map((w, i) => `<circle cx="${x(i)}" cy="${y(+w.kg)}" r="3.5" fill="${i === ws.length - 1 ? '#ff6a1a' : '#c3c8ce'}"/>`).join('')}
+    ${target ? `<line x1="8" x2="${W - 8}" y1="${y(+target)}" y2="${y(+target)}" style="stroke:var(--orange2)" stroke-dasharray="5 5" stroke-width="1.2"/><text x="${W - 8}" y="${y(+target) - 5}" style="fill:var(--orange2)" font-size="11" text-anchor="end">Target ${target} kg</text>` : ''}
+    <polyline points="${pts}" fill="none" style="stroke:var(--orange)" stroke-width="2.5" stroke-linejoin="round"/>
+    ${ws.map((w, i) => `<circle cx="${x(i)}" cy="${y(+w.kg)}" r="3.5" style="fill:${i === ws.length - 1 ? 'var(--orange)' : '#c3c8ce'}"/>`).join('')}
   </svg>`;
 }
 
@@ -726,6 +739,9 @@ function renderSettings() {
       <div class="field"><label>Name</label><input id="st-name" maxlength="40" value="${esc(S.profile.name)}"></div>
       <div class="field"><label>Sex</label><div class="seg"><button data-act="st-sex" data-arg="m" class="${S.profile.sex === 'm' ? 'on' : ''}">Male</button><button data-act="st-sex" data-arg="f" class="${S.profile.sex === 'f' ? 'on' : ''}">Female</button></div></div>
       <button class="btn block mt" data-act="st-save">Save profile</button></div>
+    <div class="card mt"><div class="card-h">Colour</div>
+      <div class="swatches">${ACCENTS.map(([k, n, hex]) => `<button class="swatch ${accent() === k ? 'on' : ''}" data-act="st-accent" data-arg="${k}"><i style="background:${hex};color:${hex}"></i>${n}</button>`).join('')}</div>
+      <p class="tiny muted" style="margin:8px 2px 0">Changes buttons, highlights, the timer ring and the calendar.</p></div>
     <div class="card mt"><div class="card-h">Voice & sounds</div>
       ${toggleRow('tts', 'Read commands out loud', vs.tts)}
       ${toggleRow('recorded', 'Play my recordings when there are some', vs.recorded)}
@@ -792,7 +808,7 @@ function drawPlayer(p) {
       <div class="pic mt ${s.t === 'rest' ? 'rest' : ''}"><div class="img" style="position:relative">${imgs.length ? `<img id="p-img" src="${esc(imgs[0])}" alt="">` : s.t === 'rest' ? `<div style="text-align:center">${icon('rest', 70)}<div class="head" style="font-size:20px;margin-top:6px">Breathe</div></div>` : icon('dumbbell', 80)}
         ${p.paused ? '<div class="paused-veil">PAUSED</div>' : ''}</div>
         <div class="lbl">${esc(s.t === 'rest' ? 'Rest' : stepName(s))}</div></div>
-      <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#2a2e34" stroke-width="7"/><circle cx="50" cy="50" r="44" fill="none" stroke="#8d939b" stroke-width="1" /><circle id="p-arc" cx="50" cy="50" r="44" fill="none" stroke="${s.t === 'rest' ? '#c3c8ce' : '#ff6a1a'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg>
+      <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#2a2e34" stroke-width="7"/><circle cx="50" cy="50" r="44" fill="none" stroke="#8d939b" stroke-width="1" /><circle id="p-arc" cx="50" cy="50" r="44" fill="none" style="stroke:${s.t === 'rest' ? '#c3c8ce' : 'var(--orange)'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg>
         <div class="t"><b id="p-time">${fmt(p.remaining())}</b><span>REMAINING</span></div></div>
       ${s.cmd_start && s.t === 'ex' ? `<p class="small muted" style="text-align:center;margin:0 0 8px">${icon('speaker', 14)} ${esc(s.cmd_start)}</p>` : ''}
       <div class="upnext">${icon('rest', 20)}<span class="grow ellipsis">${nx ? `Up next: ${esc(nx.t === 'rest' ? 'Rest' : stepName(nx))} · ${fmt(nx.secs)}` : 'Last one. Finish strong!'}</span><span class="small">${exIdx}/${exTotal}</span></div>
@@ -1015,6 +1031,7 @@ const A = {
   'st-sex'(arg) { S.profile.sex = arg; renderSettings(); },
   async 'st-save'() { const n = document.getElementById('st-name').value.trim(); if (!n) return toast('Enter a name.'); await saveProfile({ name: n, sex: S.profile.sex }); toast('Profile saved.'); },
   'st-toggle'(key) { saveVoice({ [key]: !voice.voiceSettings()[key] }); renderSettings(); },
+  async 'st-accent'(k) { applyAccent(k); renderSettings(); await saveProfile({ settings: { ...(S.profile.settings || {}), accent: k } }).catch(() => { }); },
   'st-count'(n) { saveVoice({ countIn: +n }); renderSettings(); },
   'st-test'() { voice.unlockAudio(); setTimeout(() => { voice.sfx('beep', true); setTimeout(() => voice.speak('Pull-ups. Grab the bar with your palms facing forward. Next up, dips.'), 380); }, 120); },
   async 'st-reset'() { if (!(await confirmBox('Delete all test data on this device?', 'Delete', true))) return; localStorage.clear(); location.reload(); },
