@@ -1,8 +1,8 @@
-import * as db from './db.js?v=10';
-import { icon, ICON_CHOICES } from './icons.js?v=10';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=10';
-import { Player } from './player.js?v=10';
-import * as voice from './voice.js?v=10';
+import * as db from './db.js?v=11';
+import { icon, ICON_CHOICES } from './icons.js?v=11';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=11';
+import { Player } from './player.js?v=11';
+import * as voice from './voice.js?v=11';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json').then(r => r.json()), fetch('data/starter.json').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=11').then(r => r.json()), fetch('data/starter.json?v=11').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -406,19 +406,20 @@ function drawStepSheet() {
 
 // ---------------------------------------------------------------- library picker
 let pick = { q: '', cat: 'all', n: 40, cb: null, sel: null };
-const CATS = [['all', 'All'], ['titanium', 'Titanium'], ['body only', 'Bodyweight'], ['dumbbell', 'Dumbbell'], ['bands', 'Bands'], ['stretching', 'Stretch'], ['mine', 'Mine']];
+const CATS = [['all', 'All'], ['calisthenics', 'Calisthenics'], ['yoga', 'Yoga'], ['stretching', 'Stretch'], ['ferriss', 'Tim Ferriss'], ['titanium', 'Titanium'], ['body only', 'Bodyweight'], ['dumbbell', 'Dumbbell'], ['bands', 'Bands'], ['mine', 'Mine']];
+const CAT_KEYS = ['titanium', 'calisthenics', 'yoga', 'stretching', 'ferriss'];
+const CAT_NAME = { calisthenics: 'Calisthenics', yoga: 'Yoga', ferriss: 'Tim Ferriss', titanium: 'Titanium drawing' };
 function libraryPicker(sel, cb) { pick = { q: '', cat: 'all', n: 40, cb, sel }; drawPicker(); }
 function pickerResults() {
   const q = pick.q.toLowerCase().trim();
   let pool = pick.cat === 'mine' ? S.custom.map(c => exInfo('cx:' + c.id)).filter(Boolean)
     : [...S.custom.map(c => exInfo('cx:' + c.id)).filter(Boolean), ...S.lib];
-  if (pick.cat === 'titanium') pool = pool.filter(e => e.c === 'titanium');
-  else if (pick.cat === 'stretching') pool = pool.filter(e => e.c === 'stretching');
+  if (CAT_KEYS.includes(pick.cat)) pool = pool.filter(e => e.c === pick.cat);
   else if (!['all', 'mine'].includes(pick.cat)) pool = pool.filter(e => e.eq === pick.cat);
   if (q) {
     const words = q.split(/\s+/);
-    pool = pool.filter(e => words.every(w => e.n.toLowerCase().includes(w)));
-    const score = e => { const n = e.n.toLowerCase(); return (n.startsWith(q) ? 0 : new RegExp('\\b' + words[0].replace(/[^a-z0-9]/g, '')).test(n) ? 1 : 2) + (e.c === 'titanium' || e.c === 'mine' ? -0.5 : 0) + (e.eq === 'body only' ? -0.2 : 0) + n.length / 1000; };
+    pool = pool.filter(e => { const h = `${e.n} ${e.m || ''}`.toLowerCase(); return words.every(w => h.includes(w)); });
+    const score = e => { const n = e.n.toLowerCase(); return (n.startsWith(q) ? 0 : new RegExp('\\b' + words[0].replace(/[^a-z0-9]/g, '')).test(n) ? 1 : 2) + (e.c === 'titanium' || e.c === 'mine' ? -0.5 : e.id.startsWith('tb:') ? -0.4 : 0) + (e.eq === 'body only' ? -0.2 : 0) + n.length / 1000; };
     pool = [...pool].sort((a, b) => score(a) - score(b));
   }
   return pool;
@@ -426,11 +427,11 @@ function pickerResults() {
 function drawPicker() {
   const res = pickerResults();
   const el = document.querySelector('.sheet.picker-sheet');
-  const grid = res.slice(0, pick.n).map(e => `<button class="libitem ${e.id === pick.sel ? 'on' : ''}" data-act="lib-pick" data-arg="${esc(e.id)}"><div class="ph">${e.img[0] ? `<img src="${esc(imgUrl(e.img[0]))}" loading="lazy" alt="">` : icon('image', 28)}</div><div class="nm">${esc(e.n)}<small>${esc(e.c === 'titanium' ? 'Titanium drawing' : e.eq || '')}</small></div></button>`).join('');
+  const grid = res.slice(0, pick.n).map(e => `<button class="libitem ${e.id === pick.sel ? 'on' : ''}" data-act="lib-pick" data-arg="${esc(e.id)}"><div class="ph">${e.img[0] ? `<img src="${esc(imgUrl(e.img[0]))}" loading="lazy" alt="">` : icon('image', 28)}</div><div class="nm">${esc(e.n)}<small>${esc(CAT_NAME[e.c] ? (e.c === 'titanium' ? CAT_NAME[e.c] : `${CAT_NAME[e.c]}${e.eq && e.eq !== 'body only' ? ' · ' + e.eq : ''}`) : e.eq || '')}</small></div></button>`).join('');
   const body = `<div class="libgrid">${grid}</div>${res.length > pick.n ? `<button class="btn block mt" data-act="lib-more">Show more (${res.length - pick.n})</button>` : ''}${!res.length ? '<div class="empty">Nothing found. Add your own below.</div>' : ''}`;
   if (el) { el.querySelector('#lib-body').innerHTML = body; el.querySelectorAll('[data-act=lib-cat]').forEach(b => b.classList.toggle('on', b.dataset.arg === pick.cat)); return; }
   const sh = sheet(`<div class="row"><h3 class="grow">Exercise library</h3><button class="iconbtn" data-act="sheet-close">${icon('x', 22)}</button></div>
-    <input id="lib-q" class="mt" placeholder="Search 900 exercises…" autocomplete="off">
+    <input id="lib-q" class="mt" placeholder="Search 1,000+ exercises…" autocomplete="off">
     <div class="row wrap mt" style="margin-top:8px">${CATS.map(([k, n]) => `<button class="chip ${pick.cat === k ? 'on' : ''}" data-act="lib-cat" data-arg="${k}">${n}</button>`).join('')}</div>
     <div id="lib-body">${body}</div>
     <div class="card mt2"><b>Add your own exercise</b><p class="small muted" style="margin:4px 0 8px">Give it a name and a photo (optional). Anyone can use it.</p>
