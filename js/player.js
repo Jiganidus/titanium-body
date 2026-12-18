@@ -1,5 +1,5 @@
 // Interval player engine: timing, cues and wake lock. The UI subscribes with onUpdate.
-import { say, beep, preloadClip, stopSpeaking } from './voice.js';
+import { say, beep, preloadClip, stopSpeaking } from './voice.js?v=3';
 
 export class Player {
   constructor(steps, { onUpdate, onFinish, nameOf }) {

@@ -1,8 +1,8 @@
-import * as db from './db.js';
-import { icon, ICON_CHOICES } from './icons.js';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js';
-import { Player } from './player.js';
-import * as voice from './voice.js';
+import * as db from './db.js?v=3';
+import { icon, ICON_CHOICES } from './icons.js?v=3';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=3';
+import { Player } from './player.js?v=3';
+import * as voice from './voice.js?v=3';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
