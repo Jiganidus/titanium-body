@@ -1,5 +1,5 @@
 // Data layer. Uses Supabase when config.js has keys; otherwise a local (this-device-only) store for testing.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=11';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=12';
 
 export const MODE = SUPABASE_URL ? 'remote' : 'local';
 let sb = null;
@@ -133,6 +133,10 @@ export async function addCompletion(c) {
   const row = { id: uuid(), user_id: uid, finished_at: now(), ...c };
   if (MODE === 'local') { L.completions.push(row); lsave(); return row; }
   return check(await sb.from('tb_completions').insert(row).select().single());
+}
+export async function updateCompletion(id, patch) {
+  if (MODE === 'local') { const c = L.completions.find(x => x.id === id); Object.assign(c, patch); lsave(); return c; }
+  return check(await sb.from('tb_completions').update(patch).eq('id', id).select().single());
 }
 export async function completions(userIds, sinceKey = '2000-01-01') {
   if (!userIds.length) return [];

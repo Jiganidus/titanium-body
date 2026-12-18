@@ -1,8 +1,8 @@
-import * as db from './db.js?v=11';
-import { icon, ICON_CHOICES } from './icons.js?v=11';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=11';
-import { Player } from './player.js?v=11';
-import * as voice from './voice.js?v=11';
+import * as db from './db.js?v=12';
+import { icon, ICON_CHOICES } from './icons.js?v=12';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=12';
+import { Player } from './player.js?v=12';
+import * as voice from './voice.js?v=12';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=11').then(r => r.json()), fetch('data/starter.json?v=11').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=12').then(r => r.json()), fetch('data/starter.json?v=12').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -131,7 +131,7 @@ async function importStarterBuild(key) {
 function render() {
   if (!db.me() || !S.profile) return renderOnboarding();
   const r = S.route.split('/')[0];
-  const fn = { home: renderHome, workout: renderWorkout, stats: renderStats, groups: renderGroups, prefs: renderSettings, browse: renderBrowse, summary: renderSummary, member: renderMember }[r] || renderHome;
+  const fn = { home: renderHome, workout: renderWorkout, stats: renderStats, groups: renderGroups, prefs: renderSettings, browse: renderBrowse, summary: renderSummary, member: renderMember, done: renderCompletion }[r] || renderHome;
   fn();
 }
 
@@ -658,7 +658,7 @@ function calendarHTML(uid) {
     const list = byDay.get(st.sel) || [];
     const dd = parseDay(st.sel);
     detail = `<div class="calsel"><b>${DAY_NAMES[dd.getDay()]} ${dd.getDate()} ${MONTHS[dd.getMonth()].slice(0, 3)}</b>
-      ${list.map(c => `<div class="row between small"><span>${timeOf(c.finished_at)} · ${esc(c.recipe_name || 'Workout')}</span><b>${fmtLong(c.seconds)}</b></div>`).join('') || `<div class="small muted">${(rest.includes(dd.getDay())) ? 'Rest day.' : 'No workout.'}</div>`}
+      ${list.map(c => `<button class="row between small comprow" data-act="open-comp" data-arg="${c.id}"><span>${timeOf(c.finished_at)} · ${esc(c.recipe_name || 'Workout')}</span><span><b>${fmtLong(c.seconds)}</b> ${icon('chev', 14)}</span></button>`).join('') || `<div class="small muted">${(rest.includes(dd.getDay())) ? 'Rest day.' : 'No workout.'}</div>`}
       ${wd.has(st.sel) ? `<div class="small muted">Weigh-in: <b>${wd.get(st.sel)} kg</b></div>` : ''}</div>`;
   }
   const canPrev = st.month > (born || '2000-01').slice(0, 7);
@@ -669,6 +669,74 @@ function calendarHTML(uid) {
     <div class="row wrap tiny muted" style="gap:12px;margin-top:8px"><span class="row" style="gap:4px"><i class="lg done"></i>trained</span><span class="row" style="gap:4px">${icon('moon', 12)}rest</span><span class="row" style="gap:4px"><i class="lg miss"></i>missed</span><span class="row" style="gap:4px"><i class="wdot" style="position:static"></i>weigh-in</span></div>
     ${detail}`;
 }
+// ---------------------------------------------------------------- one finished workout, in full
+function compGroups(steps) {
+  const m = new Map();
+  steps.filter(x => x.t === 'ex').forEach(x => {
+    const key = x.ex || x.n;
+    const g = m.get(key) || { key, n: x.n, ex: x.ex, sets: 0, secs: 0, skipped: 0 };
+    if (x.k) g.skipped++; else { g.sets++; g.secs += x.s; }
+    m.set(key, g);
+  });
+  return [...m.values()];
+}
+function renderCompletion() {
+  const c = S.mine.find(x => x.id === S.comp);
+  if (!c) return go('stats');
+  const mine = c.user_id === db.me(), who = profOf(c.user_id);
+  const d = c.detail?.steps?.length ? c.detail : null;
+  const all = S.mine.filter(x => x.user_id === c.user_id).sort((a, b) => (a.finished_at < b.finished_at ? -1 : 1));
+  const level = all.findIndex(x => x.id === c.id) + 1;
+  const dd = parseDay(c.day);
+  const when = `${DAY_NAMES[dd.getDay()]} ${dd.getDate()} ${MONTHS[dd.getMonth()].slice(0, 3)} ${dd.getFullYear()} · ${timeOf(c.finished_at)}`;
+  let body = '';
+  if (d) {
+    const ex = d.steps.filter(x => x.t === 'ex' && !x.k), rest = d.steps.filter(x => x.t === 'rest' && !x.k);
+    const work = ex.reduce((a, x) => a + x.s, 0), restS = rest.reduce((a, x) => a + x.s, 0);
+    const groups = compGroups(d.steps), reps = d.reps || {};
+    const totalReps = Object.values(reps).reduce((a, n) => a + (+n || 0), 0);
+    const skippedRests = d.steps.filter(x => x.t === 'rest' && x.k).length;
+    const tile = (v, l) => `<div class="ctile"><b>${v}</b><span>${l}</span></div>`;
+    body = `<div class="ctiles">
+        ${tile(fmtLong(d.elapsed || c.seconds), 'time taken')}
+        ${tile(totalReps || '—', 'total reps')}
+        ${tile(groups.length, `exercise${groups.length === 1 ? '' : 's'}`)}
+        ${tile(ex.length, `set${ex.length === 1 ? '' : 's'}`)}
+        ${tile(fmtLong(work), 'working')}
+        ${tile(fmtLong(restS), 'resting')}
+      </div>
+      <p class="small muted mt">${d.rounds > 1 ? `${d.rounds} rounds · ` : ''}${d.paused ? `paused ${fmtLong(d.paused)} · ` : ''}${skippedRests ? `${skippedRests} rest${skippedRests === 1 ? '' : 's'} skipped · ` : ''}Level ${level} after this one</p>
+      <div class="card mt"><div class="card-h"><span class="grow">Exercises</span>${mine ? '<span class="tiny" style="color:#4a4d55;font-weight:700">REPS</span>' : ''}</div>
+        ${groups.map(g => `<div class="step ex" style="margin-top:6px">${thumb(g.ex)}<span class="grow"><b>${esc(g.n)}</b><br><span class="small muted">${g.sets} set${g.sets === 1 ? '' : 's'} · ${fmtLong(g.secs)}${g.skipped ? ` · ${g.skipped} skipped` : ''}</span></span>
+          ${mine ? `<input class="reps" type="number" inputmode="numeric" min="0" max="9999" placeholder="—" value="${reps[g.key] ?? ''}" data-rep="${esc(g.key)}" aria-label="Reps for ${esc(g.n)}">`
+            : `<b class="reps-ro">${reps[g.key] ?? ''}</b>`}</div>`).join('')}
+        ${mine ? '<p class="tiny dim mt">Type the total reps you did of each exercise (all sets added up). It saves as you go.</p>' : ''}
+      </div>
+      <div class="card mt"><div class="card-h"><span class="grow">Step by step</span></div>
+        ${d.steps.map((x, i) => `<div class="row between small hrow" style="${x.t === 'rest' ? 'opacity:.6' : ''}"><span class="ellipsis">${i + 1}. ${esc(x.n)}${x.r ? ` <span class="tiny dim">round ${x.r}</span>` : ''}${x.k ? ' <span class="tiny orange">skipped</span>' : ''}</span><b>${fmt(x.s)}</b></div>`).join('')}
+      </div>`;
+  } else {
+    const r = recipe(c.recipe_id);
+    body = `<div class="ctiles"><div class="ctile"><b>${fmtLong(c.seconds)}</b><span>time</span></div><div class="ctile"><b>${level}</b><span>level after</span></div></div>
+      <p class="small muted mt">The exercise-by-exercise breakdown is saved for workouts finished from 19 Dec 2026 onwards.</p>
+      ${r ? `<div class="card mt"><div class="card-h"><span class="grow">What's in ${esc(r.name)} now</span></div>
+        ${compGroups(expandRecipe(r).map(st => ({ t: st.t === 'rest' ? 'rest' : 'ex', n: stepName(st), s: +st.secs, ex: st.ex }))).map(g => `<div class="step ex" style="margin-top:6px">${thumb(g.ex)}<span class="grow"><b>${esc(g.n)}</b><br><span class="small muted">${g.sets} set${g.sets === 1 ? '' : 's'} · ${fmtLong(g.secs)}</span></span></div>`).join('')}
+        <p class="tiny dim mt">This is the workout as it is today; it may have changed since.</p></div>` : ''}`;
+  }
+  $app.innerHTML = `<div class="screen">
+    <div class="topbar"><button class="iconbtn" data-act="comp-back" aria-label="Back">${icon('back', 24)}</button><h2>Workout</h2><div style="width:42px"></div></div>
+    <div class="plate"><div class="head" style="font-size:26px;line-height:1.1">${esc(c.recipe_name || 'Workout')}</div>
+      <div class="muted small" style="margin-top:4px">${mine ? '' : `${esc(who?.name || '')} · `}${c.build_name ? `${esc(c.build_name)} · ` : ''}${when}</div></div>
+    ${body}</div>`;
+  $app.querySelectorAll('input[data-rep]').forEach(inp => inp.addEventListener('change', () => saveReps(c, inp)));
+}
+async function saveReps(c, inp) {
+  const v = inp.value.trim(), n = v === '' ? null : Math.max(0, Math.min(9999, Math.round(+v)));
+  const detail = { ...c.detail, reps: { ...(c.detail.reps || {}) } };
+  if (n === null || Number.isNaN(n)) delete detail.reps[inp.dataset.rep]; else detail.reps[inp.dataset.rep] = n;
+  try { Object.assign(c, await db.updateCompletion(c.id, { detail })); renderCompletion(); toast('Reps saved.'); }
+  catch (e) { toast('Could not save: ' + e.message); }
+}
 function timeOf(ts) { const d = new Date(ts); return d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
 function historyHTML(uid) {
   const st = cs(uid), all = doneOf(uid);
@@ -677,7 +745,7 @@ function historyHTML(uid) {
   const rows = all.slice(0, st.n).map(c => {
     const d = parseDay(c.day), head = c.day !== last ? `<div class="tiny muted hday">${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() : ''}</div>` : '';
     last = c.day;
-    return `${head}<div class="row between hrow"><span class="ellipsis">${esc(c.recipe_name || 'Workout')}</span><b>${fmtLong(c.seconds)}</b></div>`;
+    return `${head}<button class="row between hrow comprow" data-act="open-comp" data-arg="${c.id}"><span class="ellipsis">${esc(c.recipe_name || 'Workout')}</span><span><b>${fmtLong(c.seconds)}</b> ${icon('chev', 14)}</span></button>`;
   }).join('');
   return rows + (all.length > st.n ? `<button class="btn block mt" data-act="hist-more" data-arg="${uid}">Show more (${all.length - st.n})</button>` : '');
 }
@@ -848,7 +916,7 @@ async function finishWorkout(p) {
   if (counted) {
     try {
       saved = await db.addCompletion({ build_id: run.build?.id || null, build_name: run.build?.name || '', recipe_id: run.recipe.id || null,
-        recipe_name: run.recipe.name, day: dayKey(), seconds: run.total });
+        recipe_name: run.recipe.name, day: dayKey(), seconds: run.total, detail: runDetail(p) });
       S.mine.push(saved);
       if (S.profile.settings?.pick) await saveProfile({ settings: { ...S.profile.settings, pick: null } });
     } catch (e) { err = e.message; }
@@ -863,7 +931,22 @@ async function finishWorkout(p) {
     ${counted && !err ? `<div class="badge-o mt2">${icon('flame', 18)} ${myStreak()}-day streak</div><p class="muted">Level ${after}${formFor(after).toGo ? ` · next form in ${formFor(after).toGo}` : ''}</p>`
       : err ? `<p class="orange">Couldn't save this workout (${esc(err)}). Check your connection and tap Save again.</p><button class="btn primary" data-act="p-retry">Save again</button>`
       : '<p class="orange">An exercise was skipped, so today doesn\'t count. Run it again to keep your streak.</p>'}
-    <button class="btn primary block mt2" data-act="p-close">Back to home</button></div>`;
+    ${saved ? `<button class="btn block mt2" data-act="p-detail" data-arg="${saved.id}">${icon('chart', 18)} See details &amp; log reps</button>` : ''}
+    <button class="btn primary block mt" data-act="p-close">Back to home</button></div>`;
+}
+/** What gets saved with a finished workout: every exercise and rest as it was done, plus timings. */
+function runDetail(p) {
+  const skipped = p?.skipped || new Set();
+  const steps = run.steps.map((st, i) => {
+    const o = { t: st.t === 'rest' ? 'rest' : 'ex', n: st.t === 'rest' ? 'Rest' : stepName(st), s: +st.secs || 0 };
+    if (st.ex) o.ex = st.ex;
+    if (st.rounds > 1) o.r = st.round;
+    if (skipped.has(i)) o.k = 1;
+    return o;
+  });
+  const wall = p?.startedWall ? Math.round((Date.now() - p.startedWall) / 1000) : run.total;
+  return { v: 1, started_at: p?.startedWall ? new Date(p.startedWall).toISOString() : null, elapsed: wall,
+    paused: Math.round((p?.pausedMs || 0) / 1000), rounds: run.steps[0]?.rounds || 1, steps, reps: {} };
 }
 function closePlayer() { P?.stop(); P = null; run = null; lastKey = ''; document.getElementById('player')?.remove(); render(); }
 
@@ -1079,6 +1162,9 @@ const A = {
   async 'p-quit'() { if (await confirmBox('Quit this workout? It won\'t count.', 'Quit', true)) closePlayer(); },
   async 'p-retry'() { await finishWorkout(P || { skippedExercise: false }); },
   'p-close'() { closePlayer(); },
+  'p-detail'(id) { closePlayer(); A['open-comp'](id); },
+  'open-comp'(id) { S.compBack = S.route === 'done' ? (S.compBack || 'stats') : (S.route || 'stats'); S.comp = id; S.route = 'done'; location.hash = 'done'; renderCompletion(); window.scrollTo(0, 0); },
+  'comp-back'() { go(S.compBack || 'stats'); },
 };
 async function saveDraft(btn) {
   const d = S.draft;

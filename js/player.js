@@ -1,5 +1,5 @@
 // Interval player engine: timing, cues and wake lock. The UI subscribes with onUpdate.
-import { say, speak, beep, tick, sfx, stopBreathing, preloadClip, stopSpeaking, voiceSettings, DEFAULT_SFX } from './voice.js?v=11';
+import { say, speak, beep, tick, sfx, stopBreathing, preloadClip, stopSpeaking, voiceSettings, DEFAULT_SFX } from './voice.js?v=12';
 
 export const NEXT_UP_AT = 9;   // seconds left when "Next up …" is spoken (steps of 14 s or more)
 
@@ -21,6 +21,7 @@ export class Player {
     this._vis = () => { if (document.visibilityState === 'visible') { this.lockScreen(); this.tick(); } };
     document.addEventListener('visibilitychange', this._vis);
     this.phase = 'countdown'; this.count = 3; this.stepStart = performance.now();
+    this.startedWall = Date.now(); this.pausedMs = 0; this.skipped = new Set();   // for the workout's saved summary
     say('3'); beep(660);
     this.timer = setInterval(() => this.tick(), 150);
     this.emit();
@@ -111,7 +112,7 @@ export class Player {
   togglePause() {
     if (this.phase === 'done') return;
     if (this.paused) {
-      this.stepStart += performance.now() - this.pausedAt; this.paused = false; say('Resume');
+      this.stepStart += performance.now() - this.pausedAt; this.pausedMs += performance.now() - this.pausedAt; this.paused = false; say('Resume');
       if (this.step?.t === 'rest' && this.soundOf(this.step, 'start') === 'breath') sfx('breath');
     } else { this.pausedAt = performance.now(); this.paused = true; stopSpeaking(); stopBreathing(); clearTimeout(this.delayed); say('Paused'); }
     this.emit();
@@ -125,6 +126,7 @@ export class Player {
     if (this.phase === 'countdown') { this.phase = 'run'; this.begin(0); this.emit(); return; }
     if (this.phase !== 'run') return;
     if (this.step.t === 'ex') this.skippedExercise = true;
+    this.skipped?.add(this.i);
     this.paused = false;
     if (this.i + 1 >= this.steps.length) { this.finish(); return; }
     this.begin(this.i + 1); this.emit();

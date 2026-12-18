@@ -253,3 +253,14 @@ h1 { font-size: 28px; } h2 { font-size: 22px; } h3 { font-size: 16px; }
 @keyframes auraPulse { 0%,100% { transform: scale(.96); opacity: .8; } 50% { transform: scale(1.04); opacity: 1; } }
 @keyframes auraFlame { from { transform: translateY(2%) scaleY(.96); opacity: .7; } to { transform: translateY(-3%) scaleY(1.06); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .avatar-stage .aura::before, .avatar-stage .aura i { animation: none; } }
+
+/* one finished workout */
+.comprow { width: 100%; text-align: left; color: inherit; }
+.comprow svg { vertical-align: -2px; opacity: .55; }
+.calsel .comprow { padding: 6px 0; }
+.ctiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.ctile { background: var(--steel-dk); border: 1px solid var(--line); border-radius: 12px; padding: 10px 8px; text-align: center; }
+.ctile b { display: block; font-family: Oswald, sans-serif; font-size: 20px; line-height: 1.1; }
+.ctile span { font-size: 11px; color: var(--mid); text-transform: uppercase; letter-spacing: .04em; }
+input.reps { width: 64px; flex: none; text-align: center; padding: 8px 6px; }
+.reps-ro { min-width: 40px; text-align: right; }

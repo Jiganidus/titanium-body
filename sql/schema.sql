@@ -71,6 +71,8 @@ create table if not exists tb_completions (
   finished_at timestamptz not null default now()
 );
 create index if not exists tb_completions_user_day on tb_completions (user_id, day desc);
+-- what was done: every exercise and rest, timings, and reps the person logs afterwards
+alter table tb_completions add column if not exists detail jsonb;
 
 -- ---------------------------------------------------------------- weigh-ins (private)
 create table if not exists tb_weighins (
@@ -166,6 +168,7 @@ drop policy if exists b_del on tb_builds;     create policy b_del on tb_builds f
 drop policy if exists c_sel on tb_completions; create policy c_sel on tb_completions for select to authenticated
   using (user_id = auth.uid() or user_id in (select tb_peer_ids()));
 drop policy if exists c_ins on tb_completions; create policy c_ins on tb_completions for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists c_upd on tb_completions; create policy c_upd on tb_completions for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 -- group members can see each other's weigh-ins and builds (full transparency inside a group)
 drop policy if exists w_all on tb_weighins;
