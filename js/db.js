@@ -1,5 +1,5 @@
 // Data layer. Uses Supabase when config.js has keys; otherwise a local (this-device-only) store for testing.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=3';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=4';
 
 export const MODE = SUPABASE_URL ? 'remote' : 'local';
 let sb = null;
@@ -39,7 +39,8 @@ export const me = () => uid;
 export async function signUp(name, sex) {
   if (MODE === 'local') {
     uid = uuid(); localStorage.setItem('tb_local_uid', uid);
-  } else {
+  } else if (!uid) {
+    // reuse an existing session on this site (e.g. Party Quest shares the same sign-in); otherwise create one
     const { data, error } = await sb.auth.signInAnonymously();
     if (error) throw new Error(error.message);
     uid = data.user.id;

@@ -1,8 +1,8 @@
-import * as db from './db.js?v=3';
-import { icon, ICON_CHOICES } from './icons.js?v=3';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=3';
-import { Player } from './player.js?v=3';
-import * as voice from './voice.js?v=3';
+import * as db from './db.js?v=4';
+import { icon, ICON_CHOICES } from './icons.js?v=4';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=4';
+import { Player } from './player.js?v=4';
+import * as voice from './voice.js?v=4';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -902,7 +902,6 @@ async function handleSharedRecipe() {
   try {
     await Promise.all([loadStatic(), db.init()]);
     if (db.me()) await loadMine();
-    if (db.me() && !S.profile) { await db.signOut(); }
     S.route = (location.hash || '#home').slice(1);
     render();
     if (db.me() && S.profile) { await handlePendingJoin(false); await handleSharedRecipe(); if (S.route === 'home') render(); }
