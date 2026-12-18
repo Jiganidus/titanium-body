@@ -1,8 +1,8 @@
-import * as db from './db.js?v=5';
-import { icon, ICON_CHOICES } from './icons.js?v=5';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=5';
-import { Player } from './player.js?v=5';
-import * as voice from './voice.js?v=5';
+import * as db from './db.js?v=6';
+import { icon, ICON_CHOICES } from './icons.js?v=6';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=6';
+import { Player } from './player.js?v=6';
+import * as voice from './voice.js?v=6';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -633,7 +633,8 @@ function renderSettings() {
       ${toggleRow('beeps', 'Sound effects and count-in beeps', vs.beeps)}
       ${toggleRow('nextUp', 'Say “Next up …” before each step changes', vs.nextUp !== false)}
       <div class="field mt"><label>Count-in beeps at the end of each step</label><div class="seg"><button data-act="st-count" data-arg="5" class="${+vs.countIn !== 3 ? 'on' : ''}">From 5</button><button data-act="st-count" data-arg="3" class="${+vs.countIn === 3 ? 'on' : ''}">From 3</button></div></div>
-      <div class="field mt"><label>Reading voice (your phone's built-in voices)</label><select id="st-voice"><option value="">Phone default</option>${vlist.map(v => `<option ${v.name === vs.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+      <div class="field mt"><label>Reading voice (your phone's built-in voices)</label><select id="st-voice"><option value="">Phone default</option>${vlist.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === vs.voice || v.name === vs.voice ? 'selected' : ''}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? '' : ' (online)'}</option>`).join('')}</select>
+      <div class="tiny muted" style="margin-top:5px">${vlist.length} English voice${vlist.length === 1 ? '' : 's'} on this phone. Picking one plays a sample.</div></div>
       <div class="field"><label>Speed · <span id="st-rate-v">${(+vs.rate).toFixed(1)}×</span></label><input id="st-rate" type="range" min="0.6" max="1.6" step="0.1" value="${vs.rate}" style="padding:0"></div>
       <p class="tiny muted" style="margin:6px 2px 0">iPhone: for nicer voices, open the Settings app → Accessibility → Spoken Content → Voices → English, download an “Enhanced” or “Premium” voice, then reopen this app and pick it here. Samsung: open the Settings app → General management → Text-to-speech to change the engine and voice.</p>
       <button class="btn block mt" data-act="st-test">${icon('speaker', 18)} Test voice</button></div>
@@ -646,7 +647,7 @@ function renderSettings() {
     <p class="tiny dim" style="text-align:center;margin-top:18px">Titanium Body · exercise photos from free-exercise-db (public domain)</p>
   </div>`;
   document.getElementById('st-rate').addEventListener('input', e => { document.getElementById('st-rate-v').textContent = (+e.target.value).toFixed(1) + '×'; saveVoice({ rate: +e.target.value }); });
-  document.getElementById('st-voice').addEventListener('change', e => saveVoice({ voice: e.target.value }));
+  document.getElementById('st-voice').addEventListener('change', e => { saveVoice({ voice: e.target.value }); voice.unlockAudio(); setTimeout(() => voice.speak('Pull-ups. Next up, dips.'), 150); });
 }
 function toggleRow(key, label, on) { return `<button class="item" style="width:100%" data-act="st-toggle" data-arg="${key}"><span class="grow" style="text-align:left">${label}</span><span class="chip ${on ? 'on' : ''}">${on ? 'On' : 'Off'}</span></button>`; }
 let voiceTimer = null;

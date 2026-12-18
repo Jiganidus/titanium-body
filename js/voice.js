@@ -93,8 +93,9 @@ export function speak(text) {
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    const v = speechSynthesis.getVoices().find(x => x.name === settings.voice);
-    if (v) u.voice = v;
+    const all = speechSynthesis.getVoices();
+    const v = all.find(x => x.voiceURI === settings.voice) || all.find(x => x.name === settings.voice);
+    if (v) { u.voice = v; u.lang = v.lang; }   // iOS and Android ignore the voice unless lang matches too
     u.rate = +settings.rate || 1;
     speechSynthesis.speak(u);
   } catch { }
