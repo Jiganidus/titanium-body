@@ -152,13 +152,21 @@ drop policy if exists r_ins on tb_recipes;    create policy r_ins on tb_recipes 
 drop policy if exists r_upd on tb_recipes;    create policy r_upd on tb_recipes for update to authenticated using (owner = auth.uid()) with check (owner = auth.uid());
 drop policy if exists r_del on tb_recipes;    create policy r_del on tb_recipes for delete to authenticated using (owner = auth.uid());
 
-drop policy if exists b_all on tb_builds;     create policy b_all on tb_builds for all to authenticated using (owner = auth.uid()) with check (owner = auth.uid());
+drop policy if exists b_all on tb_builds;
+drop policy if exists b_sel on tb_builds;     create policy b_sel on tb_builds for select to authenticated using (owner = auth.uid() or owner in (select tb_peer_ids()));
+drop policy if exists b_ins on tb_builds;     create policy b_ins on tb_builds for insert to authenticated with check (owner = auth.uid());
+drop policy if exists b_upd on tb_builds;     create policy b_upd on tb_builds for update to authenticated using (owner = auth.uid()) with check (owner = auth.uid());
+drop policy if exists b_del on tb_builds;     create policy b_del on tb_builds for delete to authenticated using (owner = auth.uid());
 
 drop policy if exists c_sel on tb_completions; create policy c_sel on tb_completions for select to authenticated
   using (user_id = auth.uid() or user_id in (select tb_peer_ids()));
 drop policy if exists c_ins on tb_completions; create policy c_ins on tb_completions for insert to authenticated with check (user_id = auth.uid());
 
-drop policy if exists w_all on tb_weighins;   create policy w_all on tb_weighins for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+-- group members can see each other's weigh-ins and builds (full transparency inside a group)
+drop policy if exists w_all on tb_weighins;
+drop policy if exists w_sel on tb_weighins;   create policy w_sel on tb_weighins for select to authenticated using (user_id = auth.uid() or user_id in (select tb_peer_ids()));
+drop policy if exists w_ins on tb_weighins;   create policy w_ins on tb_weighins for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists w_del on tb_weighins;   create policy w_del on tb_weighins for delete to authenticated using (user_id = auth.uid());
 
 drop policy if exists g_sel on tb_groups;     create policy g_sel on tb_groups for select to authenticated using (id in (select tb_my_group_ids()));
 drop policy if exists gm_sel on tb_group_members; create policy gm_sel on tb_group_members for select to authenticated using (group_id in (select tb_my_group_ids()));

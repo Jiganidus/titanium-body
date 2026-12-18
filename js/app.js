@@ -1,8 +1,8 @@
-import * as db from './db.js?v=6';
-import { icon, ICON_CHOICES } from './icons.js?v=6';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=6';
-import { Player } from './player.js?v=6';
-import * as voice from './voice.js?v=6';
+import * as db from './db.js?v=7';
+import { icon, ICON_CHOICES } from './icons.js?v=7';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=7';
+import { Player } from './player.js?v=7';
+import * as voice from './voice.js?v=7';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -115,7 +115,7 @@ async function importStarterBuild(key) {
 function render() {
   if (!db.me() || !S.profile) return renderOnboarding();
   const r = S.route.split('/')[0];
-  const fn = { home: renderHome, workout: renderWorkout, stats: renderStats, groups: renderGroups, prefs: renderSettings, browse: renderBrowse, summary: renderSummary }[r] || renderHome;
+  const fn = { home: renderHome, workout: renderWorkout, stats: renderStats, groups: renderGroups, prefs: renderSettings, browse: renderBrowse, summary: renderSummary, member: renderMember }[r] || renderHome;
   fn();
 }
 
@@ -545,6 +545,8 @@ function renderStats() {
       <div class="week">${week}</div>
       <div class="row between small" style="margin-top:8px"><span><b>${done.length}</b> workouts</span><span><b>${totalMin}</b> minutes</span><span>Level <b>${done.length}</b></span></div>
     </div>
+    <div class="card mt"><div class="card-h"><span class="grow">Calendar</span></div><div id="cal-${db.me()}">${calendarHTML(db.me())}</div></div>
+    <div class="card mt"><div class="card-h"><span class="grow">History</span></div><div id="hist-${db.me()}">${historyHTML(db.me())}</div></div>
     <div class="card mt"><div class="card-h"><span class="grow">Weigh-ins${b ? ' · ' + esc(b.name) : ''}</span><button data-act="weigh" aria-label="Add weigh-in">${icon('plus', 20)}</button></div><div id="weigh-body"><div class="spin"></div></div></div>
     <div class="card mt"><div class="card-h">Minutes trained</div>
       ${byBuild.length ? byBuild.map(([n, s]) => `<div class="mt" style="margin-top:8px"><div class="row between small"><span>${esc(n)}</span><b>${Math.round(s / 60)} min</b></div><div class="bar thin"><i style="width:${s / maxB * 100}%"></i></div></div>`).join('') : '<div class="empty">Finish a workout to see it here.</div>'}
@@ -554,6 +556,7 @@ function renderStats() {
       <button class="btn block mt" data-act="go" data-arg="groups">${icon('users', 18)} ${S.groups.length ? 'Groups & invites' : 'Start or join a group'}</button></div>
   </div>`;
   loadWeighins();
+  loadWeighDays(db.me());
 }
 function groupStreak(g) {
   const members = g.members.map(m => {
@@ -596,6 +599,102 @@ function weighChart(ws, target) {
   </svg>`;
 }
 
+// ---------------------------------------------------------------- calendar & history (yours or a group member's)
+const calState = {};
+const weighDays = {};
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function profOf(uid) { return uid === db.me() ? S.profile : S.peers.get(uid); }
+function doneOf(uid) { return S.mine.filter(c => c.user_id === uid).sort((a, b) => (a.day !== b.day ? (a.day < b.day ? 1 : -1) : (a.finished_at < b.finished_at ? 1 : -1))); }
+function cs(uid) { return calState[uid] ||= { month: dayKey().slice(0, 7), sel: null, n: 15 }; }
+function calendarHTML(uid) {
+  const st = cs(uid), p = profOf(uid), rest = p?.rest_days || [];
+  const [y, m] = st.month.split('-').map(Number);
+  const first = new Date(y, m - 1, 1, 12), days = new Date(y, m, 0).getDate();
+  const lead = (first.getDay() + 6) % 7, born = localDay(p?.created_at), today = dayKey();
+  const byDay = new Map(); doneOf(uid).forEach(c => byDay.set(c.day, [...(byDay.get(c.day) || []), c]));
+  const wd = weighDays[uid] || new Map();
+  let cells = '';
+  for (let i = 0; i < lead; i++) cells += '<span></span>';
+  for (let d = 1; d <= days; d++) {
+    const k = `${st.month}-${String(d).padStart(2, '0')}`, dow = new Date(y, m - 1, d, 12).getDay();
+    const done = byDay.has(k), isRest = rest.includes(dow), past = k < today, before = k < born;
+    const cls = ['cd', done ? 'done' : '', !done && isRest && !before && k <= today ? 'rest' : '', !done && past && !isRest && !before ? 'miss' : '', k === today ? 'today' : '', k === st.sel ? 'sel' : '', k > today || before ? 'off' : ''].join(' ');
+    const mark = done ? icon('check', 14) : !before && k <= today && isRest ? icon('moon', 12) : '';
+    cells += `<button class="${cls}" data-act="cal-day" data-arg="${uid}|${k}"><span class="dn">${d}</span><span class="mk">${mark}</span>${wd.has(k) ? '<i class="wdot"></i>' : ''}</button>`;
+  }
+  const monthCount = [...byDay.keys()].filter(k => k.startsWith(st.month)).length;
+  let detail = '';
+  if (st.sel) {
+    const list = byDay.get(st.sel) || [];
+    const dd = parseDay(st.sel);
+    detail = `<div class="calsel"><b>${DAY_NAMES[dd.getDay()]} ${dd.getDate()} ${MONTHS[dd.getMonth()].slice(0, 3)}</b>
+      ${list.map(c => `<div class="row between small"><span>${timeOf(c.finished_at)} · ${esc(c.recipe_name || 'Workout')}</span><b>${fmtLong(c.seconds)}</b></div>`).join('') || `<div class="small muted">${(rest.includes(dd.getDay())) ? 'Rest day.' : 'No workout.'}</div>`}
+      ${wd.has(st.sel) ? `<div class="small muted">Weigh-in: <b>${wd.get(st.sel)} kg</b></div>` : ''}</div>`;
+  }
+  const canPrev = st.month > (born || '2000-01').slice(0, 7);
+  return `<div class="row between"><button class="iconbtn" data-act="cal-prev" data-arg="${uid}" ${canPrev ? '' : 'disabled style="opacity:.3"'} aria-label="Previous month">${icon('back', 20)}</button>
+      <div style="text-align:center"><b>${MONTHS[m - 1]} ${y}</b><div class="tiny muted">${monthCount} workout day${monthCount === 1 ? '' : 's'}</div></div>
+      <button class="iconbtn" data-act="cal-next" data-arg="${uid}" ${st.month < dayKey().slice(0, 7) ? '' : 'disabled style="opacity:.3"'} aria-label="Next month">${icon('chev', 20)}</button></div>
+    <div class="calgrid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(d => `<span class="hd">${d}</span>`).join('')}${cells}</div>
+    <div class="row wrap tiny muted" style="gap:12px;margin-top:8px"><span class="row" style="gap:4px"><i class="lg done"></i>trained</span><span class="row" style="gap:4px">${icon('moon', 12)}rest</span><span class="row" style="gap:4px"><i class="lg miss"></i>missed</span><span class="row" style="gap:4px"><i class="wdot" style="position:static"></i>weigh-in</span></div>
+    ${detail}`;
+}
+function timeOf(ts) { const d = new Date(ts); return d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
+function historyHTML(uid) {
+  const st = cs(uid), all = doneOf(uid);
+  if (!all.length) return '<div class="empty">No workouts yet.</div>';
+  let last = '';
+  const rows = all.slice(0, st.n).map(c => {
+    const d = parseDay(c.day), head = c.day !== last ? `<div class="tiny muted hday">${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() : ''}</div>` : '';
+    last = c.day;
+    return `${head}<div class="row between hrow"><span class="ellipsis">${esc(c.recipe_name || 'Workout')}</span><b>${fmtLong(c.seconds)}</b></div>`;
+  }).join('');
+  return rows + (all.length > st.n ? `<button class="btn block mt" data-act="hist-more" data-arg="${uid}">Show more (${all.length - st.n})</button>` : '');
+}
+function redrawCal(uid) {
+  const c = document.getElementById('cal-' + uid); if (c) c.innerHTML = calendarHTML(uid);
+  const h = document.getElementById('hist-' + uid); if (h) h.innerHTML = historyHTML(uid);
+}
+async function loadWeighDays(uid) {
+  try {
+    const ws = await db.weighinsOf(uid);
+    weighDays[uid] = new Map(ws.map(w => [w.day, w.kg]));
+    redrawCal(uid);
+    return ws;
+  } catch { return []; }
+}
+function renderMember() {
+  const uid = S.member;
+  const p = uid && profOf(uid);
+  if (!p) return go('groups');
+  const done = doneOf(uid), n = done.length, f = formFor(n);
+  const st = personalStreak(new Set(done.map(c => c.day)), p.rest_days || [], new Date(), localDay(p.created_at));
+  const mins = Math.round(done.reduce((a, c) => a + c.seconds, 0) / 60);
+  $app.innerHTML = `<div class="screen">
+    <div class="topbar"><button class="iconbtn" data-act="go" data-arg="groups" aria-label="Back">${icon('back', 24)}</button><h2>${esc(p.name)}</h2><div style="width:42px"></div></div>
+    <div class="row" style="align-items:center">
+      <div class="avatar-stage" style="width:140px;margin:0"><div class="beam"></div><img src="${avatarSrc(p.sex, n)}" alt=""></div>
+      <div class="grow"><div class="muted">${p.sex === 'f' ? 'Female' : 'Male'} · Level ${n}</div>
+        <div class="badge-o mt">${icon('flame', 16)} ${st}-day streak</div>
+        <div class="small muted mt">${n} workouts · ${mins} minutes</div>
+        <div class="bar thin mt"><i style="width:${Math.round(f.progress * 100)}%"></i></div>
+        <div class="tiny muted" style="margin-top:4px">${f.next === undefined ? 'Final form' : `Next form in ${f.toGo}`}</div></div>
+    </div>
+    <div class="card mt"><div class="card-h">Calendar</div><div id="cal-${uid}">${calendarHTML(uid)}</div></div>
+    <div class="card mt"><div class="card-h">History</div><div id="hist-${uid}">${historyHTML(uid)}</div></div>
+    <div class="card mt"><div class="card-h">Weigh-ins</div><div id="mw-body"><div class="spin"></div></div></div>
+  </div>`;
+  (async () => {
+    const [ws, builds] = await Promise.all([loadWeighDays(uid), db.buildsOf(uid).catch(() => [])]);
+    const el = document.getElementById('mw-body'); if (!el) return;
+    const b = builds.find(x => x.id === p.active_build) || builds[0];
+    if (!ws.length) { el.innerHTML = `<div class="empty">No weigh-ins yet.${b?.target_kg ? ` Target ${b.target_kg} kg.` : ''}</div>`; return; }
+    el.innerHTML = weighChart(ws, b?.target_kg) + `<div class="row between small mt"><span>Start <b>${ws[0].kg} kg</b></span><span>Now <b>${ws[ws.length - 1].kg} kg</b></span><span>${b?.target_kg ? `Target <b>${b.target_kg} kg</b>` : ''}</span></div>
+      ${b ? `<div class="tiny muted mt">Build: ${esc(b.name)}</div>` : ''}
+      <details class="mt small"><summary class="muted">All weigh-ins</summary><div class="list">${[...ws].reverse().map(w => `<div class="item"><span class="grow">${w.day}</span><b>${w.kg} kg</b></div>`).join('')}</div></details>`;
+  })();
+}
+
 // ---------------------------------------------------------------- groups
 function renderGroups() {
   $app.innerHTML = `<div class="screen">${topbar('Groups')}
@@ -607,7 +706,7 @@ function renderGroups() {
           const cs = S.mine.filter(c => c.user_id === m.user_id);
           const st = personalStreak(new Set(cs.map(c => c.day)), p?.rest_days || [], new Date(), localDay(p?.created_at));
           const today = cs.some(c => c.day === dayKey()) ? icon('check', 18, 'orange') : (p?.rest_days || []).includes(new Date().getDay()) ? icon('moon', 16) : '<span class="tiny dim">not yet</span>';
-          return `<div class="item">${miniAv(m.user_id)}<span class="grow ellipsis">${esc(p?.name || 'Member')}${m.user_id === db.me() ? ' (you)' : ''}<br><span class="small muted">Level ${cs.length} · ${st}-day streak</span></span>${today}</div>`;
+          return `<button class="item" style="width:100%;text-align:left" data-act="member" data-arg="${m.user_id}">${miniAv(m.user_id)}<span class="grow ellipsis">${esc(p?.name || 'Member')}${m.user_id === db.me() ? ' (you)' : ''}<br><span class="small muted">Level ${cs.length} · ${st}-day streak</span></span>${today}${icon('chev', 16)}</button>`;
         }).join('')}</div>
         <div class="row mt"><div class="grow"><div class="tiny muted">Invite code</div><div class="code">${esc(g.code)}</div></div>
           <button class="btn ghost-o" data-act="g-share" data-arg="${g.id}">${icon('share', 18)} Invite</button></div>
@@ -850,6 +949,11 @@ const A = {
   },
   's-play'(i) { playCue(S.draft.steps[+i], 'start'); },
   'sum-edit'() { go('workout'); },
+  member(uid) { S.member = uid; if (uid === db.me()) return go('stats'); S.route = 'member'; location.hash = 'member'; renderMember(); window.scrollTo(0, 0); },
+  'cal-prev'(uid) { const st = cs(uid), [y, m] = st.month.split('-').map(Number), d = new Date(y, m - 2, 1, 12); st.month = dayKey(d).slice(0, 7); st.sel = null; redrawCal(uid); },
+  'cal-next'(uid) { const st = cs(uid), [y, m] = st.month.split('-').map(Number), d = new Date(y, m, 1, 12); st.month = dayKey(d).slice(0, 7); st.sel = null; redrawCal(uid); },
+  'cal-day'(arg) { const [uid, k] = arg.split('|'); const st = cs(uid); st.sel = st.sel === k ? null : k; redrawCal(uid); },
+  'hist-more'(uid) { cs(uid).n += 30; redrawCal(uid); },
   'sum-home'() { go('home'); },
   async 'w-save'(_, btn) { if (await saveDraft(btn)) { S.route = 'summary'; location.hash = 'summary'; renderSummary(); window.scrollTo(0, 0); } },
   async 'w-save-close'(_, btn) { if (await saveDraft(btn)) closeSheet(); },
@@ -883,7 +987,7 @@ const A = {
     const kg = parseFloat(document.getElementById('wk').value);
     if (!(kg >= 20 && kg <= 400)) return toast('Enter a weight in kg, like 74.2');
     btn.disabled = true;
-    try { await db.addWeighin({ build_id: activeBuild().id, kg: Math.round(kg * 10) / 10, day: dayKey() }); closeSheet(); loadWeighins(); toast('Weigh-in saved.'); }
+    try { await db.addWeighin({ build_id: activeBuild().id, kg: Math.round(kg * 10) / 10, day: dayKey() }); closeSheet(); loadWeighins(); loadWeighDays(db.me()); toast('Weigh-in saved.'); }
     catch (e) { btn.disabled = false; toast('Could not save: ' + e.message); }
   },
   async 'weigh-del'(id) { if (!(await confirmBox('Delete this weigh-in?', 'Delete', true))) return; await db.deleteWeighin(id); loadWeighins(); },

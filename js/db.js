@@ -1,5 +1,5 @@
 // Data layer. Uses Supabase when config.js has keys; otherwise a local (this-device-only) store for testing.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=6';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=7';
 
 export const MODE = SUPABASE_URL ? 'remote' : 'local';
 let sb = null;
@@ -151,6 +151,14 @@ export async function completions(userIds, sinceKey = '2000-01-01') {
 export async function weighins(buildId) {
   if (MODE === 'local') return L.weighins.filter(w => w.user_id === uid && w.build_id === buildId).sort((a, b) => a.day < b.day ? -1 : 1);
   return check(await sb.from('tb_weighins').select('*').eq('user_id', uid).eq('build_id', buildId).order('day').order('created_at'));
+}
+export async function weighinsOf(userId) {
+  if (MODE === 'local') return L.weighins.filter(w => w.user_id === userId).sort((a, b) => a.day < b.day ? -1 : 1);
+  return check(await sb.from('tb_weighins').select('*').eq('user_id', userId).order('day').order('created_at'));
+}
+export async function buildsOf(userId) {
+  if (MODE === 'local') return L.builds.filter(b => b.owner === userId);
+  return check(await sb.from('tb_builds').select('id,owner,name,icon,rest_days,target_kg,created_at').eq('owner', userId).order('created_at'));
 }
 export async function addWeighin(w) {
   const row = { id: uuid(), user_id: uid, created_at: now(), ...w };
