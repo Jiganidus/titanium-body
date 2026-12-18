@@ -1,8 +1,8 @@
-import * as db from './db.js?v=9';
-import { icon, ICON_CHOICES } from './icons.js?v=9';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=9';
-import { Player } from './player.js?v=9';
-import * as voice from './voice.js?v=9';
+import * as db from './db.js?v=10';
+import { icon, ICON_CHOICES } from './icons.js?v=10';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=10';
+import { Player } from './player.js?v=10';
+import * as voice from './voice.js?v=10';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -53,13 +53,15 @@ function todaysRecipe(b = activeBuild()) {
   if (!b) return null;
   const pick = S.profile?.settings?.pick;
   if (pick && pick.day === dayKey() && pick.build === b.id && recipe(pick.recipe)) return recipe(pick.recipe);
-  const id = nextRecipeId(b.recipe_ids.filter(id => recipe(id)), myDone());
+  const mine = myDone(), today = dayKey();
+  const when = mine.some(c => c.day === today) ? addDays(new Date(), 1) : new Date();   // done today: show what's next
+  const id = pickWorkoutId(b, b.recipe_ids.filter(id => recipe(id)), mine, when);
   return id ? recipe(id) : null;
 }
 function stepName(s) { return s.name || exInfo(s.ex)?.n || (s.t === 'rest' ? 'Rest' : 'Exercise'); }
 async function saveProfile(patch) { S.profile = await db.saveProfile({ ...S.profile, ...patch }); }
 async function go(route) {
-  if (S.dirty && route !== S.route && !(await confirmBox('Leave without saving this recipe?', 'Leave'))) return;
+  if (S.dirty && route !== S.route && !(await confirmBox('Leave without saving this workout?', 'Leave'))) return;
   if (route !== S.route && !(route === 'workout' && S.route === 'summary')) { S.dirty = false; S.draft = null; }
   S.route = route; location.hash = route; render(); window.scrollTo(0, 0);
 }
@@ -166,7 +168,7 @@ function renderHome() {
     <div class="home-top">
       <div class="grow" style="flex:1;min-width:0">
         <button class="picker" data-act="pick-build"><span class="tag">Build</span><span class="ellipsis">${esc(b?.name || 'Create a build')}</span>${icon('down', 16)}</button>
-        <button class="picker" data-act="pick-recipe"><span class="tag steel">Recipe</span><span class="ellipsis">${esc(r?.name || (b ? 'Add a recipe' : '—'))}</span>${icon('down', 16)}</button>
+        <button class="picker" data-act="pick-recipe"><span class="tag steel">Workout</span><span class="ellipsis">${esc(r?.name || (b ? 'Add a workout' : '—'))}</span>${icon('down', 16)}</button>
       </div>
       <button class="iconbtn" data-act="go" data-arg="prefs" aria-label="Settings">${icon('gear', 26)}</button>
     </div>
@@ -190,7 +192,7 @@ function renderHome() {
 function pickBuildSheet() {
   const b = activeBuild();
   sheet(`<h3 class="mb">Your builds</h3><div class="list">
-    ${S.builds.map(x => `<button class="item" style="width:100%" data-act="set-build" data-arg="${x.id}">${icon(x.icon, 22)}<span class="grow ellipsis" style="text-align:left">${esc(x.name)}<br><span class="small muted">${x.recipe_ids.length} recipe${x.recipe_ids.length === 1 ? '' : 's'}</span></span>${x.id === b?.id ? icon('check', 20, 'orange') : ''}</button>`).join('')}
+    ${S.builds.map(x => `<button class="item" style="width:100%" data-act="set-build" data-arg="${x.id}">${icon(x.icon, 22)}<span class="grow ellipsis" style="text-align:left">${esc(x.name)}<br><span class="small muted">${x.recipe_ids.length} workout${x.recipe_ids.length === 1 ? '' : 's'}${x.recipe_ids.length > 1 ? ` · ${PLAN_LABEL[x.plan || 'order']}` : ''}</span></span>${x.id === b?.id ? icon('check', 20, 'orange') : ''}</button>`).join('')}
   </div>
   <div class="row mt"><button class="btn grow" data-act="build-new">${icon('plus', 18)} New build</button>${b ? `<button class="btn grow" data-act="build-edit" data-arg="${b.id}">${icon('edit', 18)} Edit ${esc(b.name)}</button>` : ''}</div>
   <button class="btn block mt" data-act="build-templates">${icon('copy', 18)} Add a starter build</button>`);
@@ -201,16 +203,17 @@ function pickRecipeSheet() {
   const inB = b.recipe_ids.map(recipe).filter(Boolean);
   const others = S.recipes.filter(r => !b.recipe_ids.includes(r.id));
   const row = r => `<button class="item" style="width:100%" data-act="set-recipe" data-arg="${r.id}"><span class="grow ellipsis" style="text-align:left">${esc(r.name)}<br><span class="small muted">${mins(totalSecs(r))}</span></span>${r.id === cur?.id ? icon('check', 20, 'orange') : ''}</button>`;
-  sheet(`<h3>Today's recipe</h3><p class="small muted" style="margin:4px 0 8px">${esc(b.name)} rotates through these in order. Pick another just for today.</p>
-    <div class="list">${inB.map(row).join('') || '<div class="empty">No recipes in this build yet.</div>'}</div>
-    ${others.length ? `<h3 class="mt2 mb">Other recipes</h3><div class="list">${others.map(row).join('')}</div>` : ''}
-    <button class="btn block mt" data-act="go-close" data-arg="workout">${icon('sliders', 18)} Edit recipes</button>`);
+  sheet(`<h3>Today's workout</h3><p class="small muted" style="margin:4px 0 8px">${esc(b.name)}: ${b.recipe_ids.length > 1 ? PLAN_HELP[b.plan || 'order'] : 'The same workout every day.'} Pick another just for today.</p>
+    <div class="list">${inB.map(row).join('') || '<div class="empty">No workouts in this build yet.</div>'}</div>
+    ${others.length ? `<h3 class="mt2 mb">Other workouts</h3><div class="list">${others.map(row).join('')}</div>` : ''}
+    <button class="btn block mt" data-act="go-close" data-arg="workout">${icon('sliders', 18)} Edit workouts</button>`);
 }
 
 // ---------------------------------------------------------------- build editor
 let bdraft = null;
 function buildSheet(b) {
-  bdraft = b ? clone(b) : { name: '', icon: 'dumbbell', recipe_ids: [], rest_days: [], target_kg: null };
+  bdraft = b ? clone(b) : { name: '', icon: 'dumbbell', recipe_ids: [], rest_days: [], target_kg: null, plan: 'order', day_plan: {} };
+  bdraft.plan = bdraft.plan || 'order'; bdraft.day_plan = { ...(bdraft.day_plan || {}) };
   drawBuildSheet();
 }
 function drawBuildSheet() {
@@ -219,13 +222,18 @@ function drawBuildSheet() {
   sheet(`<h3 class="mb">${d.id ? 'Edit build' : 'New build'}</h3>
     <div class="field"><label>Goal name</label><input id="b-name" maxlength="40" value="${esc(d.name)}" placeholder="e.g. Get Ripped"></div>
     <div class="field"><label>Start button icon</label><div class="row wrap">${ICON_CHOICES.map(i => `<button class="chip ${d.icon === i ? 'on' : ''}" data-act="b-icon" data-arg="${i}">${icon(i, 20)}</button>`).join('')}</div></div>
-    <div class="field"><label>Recipes, in rotation order</label>
+    <div class="field"><label>Workouts in this build</label>
       ${d.recipe_ids.map((id, i) => `<div class="step rest"><span class="num">${i + 1}</span><span class="grow ellipsis">${esc(recipe(id)?.name || '(deleted)')}</span>
         <span class="mv"><button data-act="b-up" data-arg="${i}">${icon('up', 16)}</button><button data-act="b-down" data-arg="${i}">${icon('down', 16)}</button></span>
-        <button data-act="b-rm" data-arg="${i}" aria-label="Remove">${icon('x', 18)}</button></div>`).join('') || '<div class="small muted">No recipes yet.</div>'}
-      ${avail.length ? `<select id="b-add" class="mt"><option value="">+ Add a recipe…</option>${avail.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>` : '<p class="small muted mt">Make recipes on the Workout screen, then add them here.</p>'}
-      <p class="tiny dim">One recipe = you do it every day. Several = they rotate.</p></div>
-    <div class="field"><label>Rest days (they never break your streak)</label><div class="days">${[1, 2, 3, 4, 5, 6, 0].map(n => `<button class="${d.rest_days.includes(n) ? 'on' : ''}" data-act="b-day" data-arg="${n}">${DAY_NAMES[n]}</button>`).join('')}</div></div>
+        <button data-act="b-rm" data-arg="${i}" aria-label="Remove">${icon('x', 18)}</button></div>`).join('') || '<div class="small muted">No workouts yet.</div>'}
+      ${avail.length ? `<select id="b-add" class="mt"><option value="">+ Add a workout…</option>${avail.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>` : '<p class="small muted mt">Make workouts on the Workout screen, then add them here.</p>'}
+      <p class="tiny dim">One workout = you do it every day.</p></div>
+    ${d.recipe_ids.length > 1 ? `<div class="field"><label>How each day's workout is chosen</label>
+      <div class="seg" style="grid-template-columns:1fr 1fr 1fr">${['order', 'shuffle', 'days'].map(m => `<button class="${d.plan === m ? 'on' : ''}" data-act="b-plan" data-arg="${m}">${PLAN_LABEL[m]}</button>`).join('')}</div>
+      <p class="tiny dim">${PLAN_HELP[d.plan]}</p></div>` : ''}
+    ${d.plan === 'days' && d.recipe_ids.length > 1 ? `<div class="field"><label>Your week (Rest never breaks your streak)</label>
+      ${[1, 2, 3, 4, 5, 6, 0].map(n => `<div class="row" style="gap:10px;margin-top:6px"><b style="width:42px">${DAY_NAMES[n]}</b><select class="grow" data-dayplan="${n}"><option value="">Rest</option>${d.recipe_ids.map(id => `<option value="${id}" ${d.day_plan[n] === id ? 'selected' : ''}>${esc(recipe(id)?.name || '(deleted)')}</option>`).join('')}</select></div>`).join('')}</div>`
+    : `<div class="field"><label>Rest days (they never break your streak)</label><div class="days">${[1, 2, 3, 4, 5, 6, 0].map(n => `<button class="${d.rest_days.includes(n) ? 'on' : ''}" data-act="b-day" data-arg="${n}">${DAY_NAMES[n]}</button>`).join('')}</div></div>`}
     <div class="field"><label>Target weight (kg, optional)</label><input id="b-kg" type="number" inputmode="decimal" step="0.1" value="${d.target_kg ?? ''}" placeholder="e.g. 77"></div>
     <button class="btn primary block mt2" data-act="b-save">Save build</button>
     ${d.id ? `<button class="btn danger block mt" data-act="b-del">${icon('trash', 18)} Delete build</button>` : ''}`, el => {
@@ -236,15 +244,22 @@ function readBuildForm() {
   const n = document.getElementById('b-name'), k = document.getElementById('b-kg');
   if (n) bdraft.name = n.value.trim();
   if (k) bdraft.target_kg = k.value === '' ? null : Math.round(parseFloat(k.value) * 10) / 10;
+  document.querySelectorAll('[data-dayplan]').forEach(sel => { if (sel.value) bdraft.day_plan[sel.dataset.dayplan] = sel.value; else delete bdraft.day_plan[sel.dataset.dayplan]; });
 }
+const PLAN_LABEL = { order: 'In order', shuffle: 'Shuffle', days: 'Set days' };
+const PLAN_HELP = {
+  order: 'One after another, starting again after the last.',
+  shuffle: 'A random one each day, never the same twice in a row.',
+  days: 'You pick which workout goes on which weekday.',
+};
 
-// ---------------------------------------------------------------- workout (recipe editor)
+// ---------------------------------------------------------------- workout (workout editor)
 function ensureDraft() {
   if (S.draft) return;
   const r = todaysRecipe() || S.recipes[0];
   S.draft = r ? clone(r) : newRecipe();
 }
-function newRecipe() { return { name: 'New recipe', descr: '', mode: 'custom', steps: [], uniform: { secs: 30, count: 8, rest: 10, name: '', ex: null, cmd_start: '', cmd_end: '' }, loops: 1, is_public: true }; }
+function newRecipe() { return { name: 'New workout', descr: '', mode: 'custom', steps: [], uniform: { secs: 30, count: 8, rest: 10, name: '', ex: null, cmd_start: '', cmd_end: '' }, loops: 1, is_public: true }; }
 function renderWorkout() {
   ensureDraft();
   const d = S.draft, b = activeBuild();
@@ -252,14 +267,14 @@ function renderWorkout() {
   const owned = !d.id || d.owner === db.me() || !d.owner;
   const u = d.uniform;
   $app.innerHTML = `<div class="screen">
-    ${topbar('Workout', `<button class="iconbtn" data-act="go" data-arg="browse" aria-label="Browse recipes">${icon('search', 22)}</button>`)}
+    ${topbar('Workout', `<button class="iconbtn" data-act="go" data-arg="browse" aria-label="Browse workouts">${icon('search', 22)}</button>`)}
     <div class="row"><select id="w-build" class="grow">${S.builds.map(x => `<option value="${x.id}" ${x.id === b?.id ? 'selected' : ''}>Build: ${esc(x.name)}</option>`).join('')}<option value="__new">+ New build…</option></select>
       ${b ? `<button class="btn" data-act="build-edit" data-arg="${b.id}" aria-label="Edit build">${icon('edit', 18)}</button>` : ''}</div>
     <div class="row mt"><select id="w-recipe" class="grow">
-      ${d.id ? '' : '<option value="" selected>New recipe (not saved)</option>'}
-      ${S.recipes.map(r => `<option value="${r.id}" ${r.id === d.id ? 'selected' : ''}>Recipe: ${esc(r.name)}${b?.recipe_ids.includes(r.id) ? '' : ' (not in build)'}</option>`).join('')}
-      <option value="__new">+ New recipe…</option></select></div>
-    <div class="field mt"><label>Recipe name</label><input id="w-name" maxlength="60" value="${esc(d.name)}"></div>
+      ${d.id ? '' : '<option value="" selected>New workout (not saved)</option>'}
+      ${S.recipes.map(r => `<option value="${r.id}" ${r.id === d.id ? 'selected' : ''}>Workout: ${esc(r.name)}${b?.recipe_ids.includes(r.id) ? '' : ' (not in build)'}</option>`).join('')}
+      <option value="__new">+ New workout…</option></select></div>
+    <div class="field mt"><label>Workout name</label><input id="w-name" maxlength="60" value="${esc(d.name)}"></div>
     <div class="seg mt"><button class="${d.mode === 'uniform' ? 'on' : ''}" data-act="w-mode" data-arg="uniform">Uniform</button><button class="${d.mode !== 'uniform' ? 'on' : ''}" data-act="w-mode" data-arg="custom">Custom</button></div>
     ${d.mode === 'uniform' ? `
       <div class="card mt">
@@ -270,18 +285,18 @@ function renderWorkout() {
         ${cueBlock('u', 'start', { ...u, t: 'ex' })}
         ${cueBlock('u', 'end', { ...u, t: 'ex' })}
       </div>` : `
-      <div>${d.steps.map((s, i) => stepRow(s, i)).join('') || '<div class="empty card mt">No steps yet. Add an exercise to begin.</div>'}</div>
+      <div>${d.steps.map((s, i) => stepRow(s, i)).join('') || '<div class="empty card mt">No exercises yet. Add one to begin.</div>'}</div>
       <div class="row mt"><button class="btn ghost-o grow" data-act="add-ex">${icon('plus', 18)} Add exercise</button><button class="btn grow" data-act="add-rest">${icon('plus', 18)} Add rest</button></div>`}
-    <div class="item mt" style="border-top:1px solid var(--line)"><span class="grow"><b>Loop</b><br><span class="small muted">Repeat the whole recipe</span></span><b style="margin-right:8px">×${d.loops}</b>
+    <div class="item mt" style="border-top:1px solid var(--line)"><span class="grow"><b>Loop</b><br><span class="small muted">Repeat the whole workout</span></span><b style="margin-right:8px">×${d.loops}</b>
       <span class="stepper"><button data-act="loop" data-arg="-1">${icon('minus', 18)}</button><button data-act="loop" data-arg="1">${icon('plus', 18)}</button></span></div>
     <button class="item" style="width:100%;border-top:1px solid var(--line)" data-act="voice-sheet">${icon('mic', 20)}<span class="grow" style="text-align:left"><b>Voice commands</b></span><span class="muted small">Record your own</span>${icon('chev', 18)}</button>
     <p class="small muted" id="w-sum" style="margin:6px 0 0">${expandRecipe(d).length} steps · ${fmt(totalSecs(d))} total${b && d.id && !b.recipe_ids.includes(d.id) ? ` · not in ${esc(b.name)} yet` : ''}</p>
-    ${owned ? `<button class="btn primary block mt" data-act="w-save">Save recipe</button>` : `<button class="btn primary block mt" data-act="w-copy">Add to my recipes</button>`}
+    ${owned ? `<button class="btn primary block mt" data-act="w-save">Save workout</button>` : `<button class="btn primary block mt" data-act="w-copy">Add to my workouts</button>`}
     <div class="row mt">
       ${d.id ? `<button class="btn grow" data-act="w-share">${icon('share', 18)} Share with friends</button>` : ''}
-      ${d.id && owned ? `<button class="btn danger" data-act="w-del" aria-label="Delete recipe">${icon('trash', 18)}</button>` : ''}
+      ${d.id && owned ? `<button class="btn danger" data-act="w-del" aria-label="Delete workout">${icon('trash', 18)}</button>` : ''}
     </div>
-    ${b && d.id && !b.recipe_ids.includes(d.id) ? `<button class="btn block mt" data-act="w-addbuild">${icon('plus', 18)} Add to ${esc(b.name)} rotation</button>` : ''}
+    ${b && d.id && !b.recipe_ids.includes(d.id) ? `<button class="btn block mt" data-act="w-addbuild">${icon('plus', 18)} Add to ${esc(b.name)}</button>` : ''}
   </div>`;
   bindWorkoutInputs();
 }
@@ -379,7 +394,7 @@ function drawStepSheet() {
       <div class="row wrap mt" style="margin-top:8px">${[10, 15, 20, 30, 45, 60, 90, 120].map(n => `<button class="chip ${+s.secs === n ? 'on' : ''}" data-act="s-secs" data-arg="${n}">${n < 60 ? n + 's' : n / 60 + 'm'}</button>`).join('')}</div></div>
     ${cueBlock('s', 'start', s)}
     ${cueBlock('s', 'end', s)}
-    <p class="tiny dim" style="margin:8px 2px 0">Every step also gets 5-4-3-2-1 beeps at the end${s.secs >= 14 ? ' and a “Next up …” call' : ''}. Change these in Settings.</p>
+    <p class="tiny dim" style="margin:8px 2px 0">Every exercise and rest also gets 5-4-3-2-1 beeps at the end${s.secs >= 14 ? ' and a “Next up …” call' : ''}. Change these in Settings.</p>
     <button class="btn primary block mt2" data-act="s-save">${sidx < 0 ? 'Add step' : 'Save step'}</button>
     ${sidx >= 0 ? `<div class="row mt"><button class="btn grow" data-act="s-dup">${icon('copy', 18)} Duplicate</button><button class="btn danger grow" data-act="s-del">${icon('trash', 18)} Delete</button></div>` : ''}`, el => {
     const on = (id, f) => el.querySelector('#' + id)?.addEventListener('input', e => f(e.target.value));
@@ -445,7 +460,7 @@ async function toggleRecord(btn, scope, which) {
       if (blob.size < 800) return toast('That recording was too short.');
       toast('Saving recording…');
       const url = await db.uploadMedia(blob, ext);
-      setAudio(scope, which, url); S.dirty = true; toast('Recording saved. Save the recipe to keep it.');
+      setAudio(scope, which, url); S.dirty = true; toast('Recording saved. Save the workout to keep it.');
     } catch (e) { toast('Could not save the recording: ' + e.message); }
     return;
   }
@@ -468,17 +483,17 @@ function voiceSheet() {
     <p class="small muted">Record your own voice for the start of each exercise. Where there's no recording, your phone's voice reads your words, or the exercise name and how to do it if you left it blank. Tap a step's ▶ to hear it.</p>
     ${!voice.canRecord() ? '<div class="card">Recording isn\'t supported in this browser.</div>' : ''}
     <div class="list mt">${rows.map(([sc, label, s]) => `<div class="item"><span class="grow ellipsis">${esc(label)}<br><span class="small muted">${esc(cueSays(sc === 'u' ? { ...s, t: 'ex' } : s, 'start'))}</span></span><button class="btn" data-act="cue-play" data-arg="${sc}:start" aria-label="Hear it">${icon('speaker', 18)}</button>${recBtns(sc, 'start', s.audio_start)}</div>`).join('') || '<div class="empty">Add exercises first.</div>'}</div>
-    <button class="btn primary block mt2" data-act="w-save-close">Save recipe</button>`);
+    <button class="btn primary block mt2" data-act="w-save-close">Save workout</button>`);
 }
 
 // ---------------------------------------------------------------- browse
 let browse = { tab: 'starter', q: '', rows: [] };
 async function renderBrowse() {
   const rows = browse.tab === 'starter' ? S.starter.recipes.filter(r => r.name.toLowerCase().includes(browse.q.toLowerCase())) : browse.rows;
-  $app.innerHTML = `<div class="screen">${topbar('Recipes')}
+  $app.innerHTML = `<div class="screen">${topbar('Workouts')}
     <div class="seg"><button class="${browse.tab === 'starter' ? 'on' : ''}" data-act="br-tab" data-arg="starter">Starter</button><button class="${browse.tab === 'all' ? 'on' : ''}" data-act="br-tab" data-arg="all">Everyone's</button></div>
-    <input id="br-q" class="mt" placeholder="Search recipes…" value="${esc(browse.q)}">
-    <div class="list mt" id="br-list">${rows.map(r => `<button class="item" style="width:100%" data-act="br-open" data-arg="${r.id}"><span class="grow ellipsis" style="text-align:left"><b>${esc(r.name)}</b><br><span class="small muted">${mins(totalSecs(r))} · ${expandRecipe(r).filter(s => s.t === 'ex').length} sets${r.owner ? ` · by ${esc(S.peers.get(r.owner)?.name || r.owner_name || 'someone')}` : ''}</span></span>${icon('chev', 18)}</button>`).join('') || `<div class="empty">${browse.tab === 'all' ? 'No shared recipes found yet.' : 'Nothing matches.'}</div>`}</div>
+    <input id="br-q" class="mt" placeholder="Search workouts…" value="${esc(browse.q)}">
+    <div class="list mt" id="br-list">${rows.map(r => `<button class="item" style="width:100%" data-act="br-open" data-arg="${r.id}"><span class="grow ellipsis" style="text-align:left"><b>${esc(r.name)}</b><br><span class="small muted">${mins(totalSecs(r))} · ${expandRecipe(r).filter(s => s.t === 'ex').length} sets${r.owner ? ` · by ${esc(S.peers.get(r.owner)?.name || r.owner_name || 'someone')}` : ''}</span></span>${icon('chev', 18)}</button>`).join('') || `<div class="empty">${browse.tab === 'all' ? 'No shared workouts found yet.' : 'Nothing matches.'}</div>`}</div>
   </div>`;
   const q = document.getElementById('br-q');
   q.addEventListener('change', async e => { browse.q = e.target.value; if (browse.tab === 'all') await loadBrowse(); renderBrowse(); });
@@ -493,21 +508,21 @@ function recipePreview(r) {
   sheet(`<div class="row"><h3 class="grow">${esc(r.name)}</h3><button class="iconbtn" data-act="sheet-close">${icon('x', 22)}</button></div>
     <p class="small muted">${esc(r.desc || r.descr || '')}</p><p class="small"><b>${fmt(totalSecs(r))}</b> total${r.loops > 1 ? ` · loops ×${r.loops}` : ''}</p>
     <div>${steps.slice(0, 40).map((s, i) => stepRow(s, i).replace(/data-act="(step|mv)"/g, 'data-act="noop"')).join('')}${steps.length > 40 ? `<p class="small muted">…and ${steps.length - 40} more</p>` : ''}</div>
-    <button class="btn primary block mt2" data-act="br-copy" data-arg="${r.id}">Add to my recipes</button>
-    ${activeBuild() ? `<button class="btn block mt" data-act="br-copy-build" data-arg="${r.id}">${icon('plus', 18)} Add to ${esc(activeBuild().name)} rotation</button>` : ''}`);
+    <button class="btn primary block mt2" data-act="br-copy" data-arg="${r.id}">Add to my workouts</button>
+    ${activeBuild() ? `<button class="btn block mt" data-act="br-copy-build" data-arg="${r.id}">${icon('plus', 18)} Add to ${esc(activeBuild().name)}</button>` : ''}`);
 }
 async function copyRecipe(id, addToBuild) {
   const src = S.starter.recipes.find(r => r.id === id) || browse.rows.find(r => r.id === id) || S.shared?.find(r => r.id === id);
-  if (!src) return toast('Recipe not found.');
+  if (!src) return toast('Workout not found.');
   const nr = await db.saveRecipe({ name: src.name, descr: src.desc || src.descr || '', mode: src.mode, steps: src.steps, uniform: src.uniform || {}, loops: src.loops || 1, source_id: src.id, is_public: false });
   S.recipes.unshift(nr);
   const b = activeBuild();
   if (addToBuild && b) { b.recipe_ids.push(nr.id); Object.assign(b, await db.saveBuild(b)); }
-  closeSheet(); toast(addToBuild && b ? `Added to ${b.name}.` : 'Added to your recipes.');
+  closeSheet(); toast(addToBuild && b ? `Added to ${b.name}.` : 'Added to your workouts.');
   S.draft = clone(nr); S.dirty = false; go('workout');
 }
 
-// ---------------------------------------------------------------- recipe summary (after saving)
+// ---------------------------------------------------------------- workout summary (after saving)
 function renderSummary() {
   const d = S.draft;
   if (!d || !d.id) return go('workout');
@@ -524,7 +539,7 @@ function renderSummary() {
       <div class="list">${base.map((s, i) => `<div class="item sumrow ${s.t}"><span class="num dim">${i + 1}</span><span class="grow ellipsis">${s.t === 'rest' ? '<span class="muted">Rest</span>' : esc(stepName(s))}</span><b>${fmt(s.secs)}</b></div>`).join('')}</div>
       ${loops > 1 ? `<div class="row between mt small"><span class="muted">One round</span><b>${fmtLong(base.reduce((a, s) => a + +s.secs, 0))}</b></div><div class="row between small"><span class="muted">× ${loops} rounds${expandRecipe(d).length < base.length * loops ? ' (last rest dropped)' : ''}</span><b>${fmtLong(total)}</b></div>` : ''}
       <div class="row between mt" style="border-top:1px solid var(--line);padding-top:10px"><b>Total workout</b><b class="orange" style="font-size:18px">${fmtLong(total)}</b></div></div>
-    ${b && !b.recipe_ids.includes(d.id) ? `<button class="btn block mt" data-act="w-addbuild-sum">${icon('plus', 18)} Add to ${esc(b.name)} rotation</button>` : ''}
+    ${b && !b.recipe_ids.includes(d.id) ? `<button class="btn block mt" data-act="w-addbuild-sum">${icon('plus', 18)} Add to ${esc(b.name)}</button>` : ''}
     <div class="col mt2">
       <button class="btn block" data-act="sum-edit">${icon('edit', 18)} Edit</button>
       <button class="btn ghost-o block" data-act="w-share">${icon('share', 18)} Share with friends</button>
@@ -564,7 +579,7 @@ function renderStats() {
     <div class="card mt"><div class="card-h"><span class="grow">Weigh-ins${b ? ' · ' + esc(b.name) : ''}</span><button data-act="weigh" aria-label="Add weigh-in">${icon('plus', 20)}</button></div><div id="weigh-body"><div class="spin"></div></div></div>
     <div class="card mt"><div class="card-h">Minutes trained</div>
       ${byBuild.length ? byBuild.map(([n, s]) => `<div class="mt" style="margin-top:8px"><div class="row between small"><span>${esc(n)}</span><b>${Math.round(s / 60)} min</b></div><div class="bar thin"><i style="width:${s / maxB * 100}%"></i></div></div>`).join('') : '<div class="empty">Finish a workout to see it here.</div>'}
-      ${byRecipe.length ? `<div class="small muted mt2">By recipe</div>${byRecipe.map(([n, s]) => `<div style="margin-top:8px"><div class="row between small"><span>${esc(n)}</span><b>${Math.round(s / 60)} min</b></div><div class="bar thin steel"><i style="width:${s / maxR * 100}%"></i></div></div>`).join('')}` : ''}
+      ${byRecipe.length ? `<div class="small muted mt2">By workout</div>${byRecipe.map(([n, s]) => `<div style="margin-top:8px"><div class="row between small"><span>${esc(n)}</span><b>${Math.round(s / 60)} min</b></div><div class="bar thin steel"><i style="width:${s / maxR * 100}%"></i></div></div>`).join('')}` : ''}
     </div>
     <div class="card mt"><div class="card-h"><span class="grow">Team streaks</span></div>${teamRows()}
       <button class="btn block mt" data-act="go" data-arg="groups">${icon('users', 18)} ${S.groups.length ? 'Groups & invites' : 'Start or join a group'}</button></div>
@@ -728,7 +743,7 @@ function renderGroups() {
     }).join('') || '<div class="empty">You are not in any groups yet.</div>'}
     <div class="card mt2"><b>Start a group</b><div class="row mt"><input id="g-name" class="grow" maxlength="40" placeholder="e.g. Boys"><button class="btn primary" data-act="g-create">Create</button></div></div>
     <div class="card mt"><b>Join with a code</b><div class="row mt"><input id="g-code" class="grow" maxlength="8" placeholder="ABC123" style="text-transform:uppercase"><button class="btn" data-act="g-join">Join</button></div></div>
-    <p class="small muted mt">Team streak: a day counts when every member finishes any of their recipes, or is on one of their rest days.</p>
+    <p class="small muted mt">Team streak: a day counts when every member finishes any of their workouts, or is on one of their rest days.</p>
   </div>`;
 }
 
@@ -776,9 +791,9 @@ function saveVoice(patch) {
 // ================================================================ player
 let P = null, run = null;
 function startWorkout(r = todaysRecipe()) {
-  if (!r) { toast('Pick or create a recipe first.'); return go('workout'); }
+  if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
-  if (!steps.length) { toast('This recipe has no steps yet.'); S.draft = clone(r); return go('workout'); }
+  if (!steps.length) { toast('This workout has no exercises yet.'); S.draft = clone(r); return go('workout'); }
   voice.unlockAudio();
   const b = activeBuild();
   run = { recipe: r, build: b, steps, total: steps.reduce((a, s) => a + +s.secs, 0), before: myDone().length };
@@ -900,10 +915,27 @@ const A = {
   'b-day'(arg) { readBuildForm(); const n = +arg; bdraft.rest_days = bdraft.rest_days.includes(n) ? bdraft.rest_days.filter(x => x !== n) : [...bdraft.rest_days, n]; drawBuildSheet(); },
   'b-up'(i) { readBuildForm(); i = +i; if (i > 0) { const a = bdraft.recipe_ids; [a[i - 1], a[i]] = [a[i], a[i - 1]]; } drawBuildSheet(); },
   'b-down'(i) { readBuildForm(); i = +i; const a = bdraft.recipe_ids; if (i < a.length - 1) [a[i + 1], a[i]] = [a[i], a[i + 1]]; drawBuildSheet(); },
-  'b-rm'(i) { readBuildForm(); bdraft.recipe_ids.splice(+i, 1); drawBuildSheet(); },
+  'b-rm'(i) {
+    readBuildForm(); const [gone] = bdraft.recipe_ids.splice(+i, 1);
+    for (const n in bdraft.day_plan) if (bdraft.day_plan[n] === gone) delete bdraft.day_plan[n];
+    drawBuildSheet();
+  },
+  'b-plan'(m) {
+    readBuildForm(); bdraft.plan = m;
+    if (m === 'days' && !Object.keys(bdraft.day_plan).length) {   // start from the current rest days, filling workouts in order
+      let i = 0; for (const n of [1, 2, 3, 4, 5, 6, 0]) if (!bdraft.rest_days.includes(n)) bdraft.day_plan[n] = bdraft.recipe_ids[i++ % bdraft.recipe_ids.length];
+    }
+    drawBuildSheet();
+  },
   async 'b-save'(_, btn) {
     readBuildForm();
     if (!bdraft.name) return toast('Give your build a name.');
+    if (bdraft.recipe_ids.length < 2) bdraft.plan = 'order';
+    if (bdraft.plan === 'days') {
+      for (const n in bdraft.day_plan) if (!bdraft.recipe_ids.includes(bdraft.day_plan[n])) delete bdraft.day_plan[n];
+      if (!Object.keys(bdraft.day_plan).length) return toast('Put a workout on at least one day.');
+      bdraft.rest_days = restDaysOfPlan(bdraft.day_plan);
+    }
     btn.disabled = true;
     try {
       const saved = await db.saveBuild(bdraft);
@@ -914,7 +946,7 @@ const A = {
     } catch (e) { btn.disabled = false; toast('Could not save: ' + e.message); }
   },
   async 'b-del'() {
-    if (!(await confirmBox(`Delete the build "${bdraft.name}"? Your recipes and history stay.`, 'Delete', true))) return;
+    if (!(await confirmBox(`Delete the build "${bdraft.name}"? Your workouts and history stay.`, 'Delete', true))) return;
     await db.deleteBuild(bdraft.id); S.builds = S.builds.filter(b => b.id !== bdraft.id);
     if (S.profile.active_build === bdraft.id) await saveProfile({ active_build: S.builds[0]?.id || null, rest_days: S.builds[0]?.rest_days || [] });
     closeSheet(); render();
@@ -980,7 +1012,7 @@ const A = {
     await db.deleteRecipe(S.draft.id);
     S.recipes = S.recipes.filter(r => r.id !== S.draft.id);
     for (const b of S.builds.filter(b => b.recipe_ids.includes(S.draft.id))) { b.recipe_ids = b.recipe_ids.filter(x => x !== S.draft.id); await db.saveBuild(b); }
-    S.draft = null; S.dirty = false; renderWorkout(); toast('Recipe deleted.');
+    S.draft = null; S.dirty = false; renderWorkout(); toast('Workout deleted.');
   },
   async 'w-addbuild-sum'() { const b = activeBuild(); b.recipe_ids.push(S.draft.id); Object.assign(b, await db.saveBuild(b)); renderSummary(); toast(`Added to ${b.name}.`); },
   async 'w-addbuild'() { const b = activeBuild(); b.recipe_ids.push(S.draft.id); Object.assign(b, await db.saveBuild(b)); renderWorkout(); toast(`Added to ${b.name}.`); },
@@ -1049,7 +1081,7 @@ const A = {
 };
 async function saveDraft(btn) {
   const d = S.draft;
-  if (!d.name.trim()) { toast('Give the recipe a name.'); return false; }
+  if (!d.name.trim()) { toast('Give the workout a name.'); return false; }
   if (d.mode !== 'uniform' && !d.steps.length) { toast('Add at least one step.'); return false; }
   if (btn) btn.disabled = true;
   try {
@@ -1061,7 +1093,7 @@ async function saveDraft(btn) {
     S.draft = clone(saved); S.dirty = false;
     const b = activeBuild();
     if (isNew && b && !b.recipe_ids.length) { b.recipe_ids.push(saved.id); Object.assign(b, await db.saveBuild(b)); }
-    renderWorkout(); toast('Recipe saved.');
+    renderWorkout(); toast('Workout saved.');
     return true;
   } catch (e) { if (btn) btn.disabled = false; toast('Could not save: ' + e.message); return false; }
 }
@@ -1091,7 +1123,7 @@ async function handleSharedRecipe() {
   const id = sessionStorage.getItem('tb_recipe'); if (!id) return;
   sessionStorage.removeItem('tb_recipe');
   const r = S.starter.recipes.find(x => x.id === id) || (await db.getRecipes([id]))[0];
-  if (!r) return toast('That shared recipe is no longer available.');
+  if (!r) return toast('That shared workout is no longer available.');
   if (r.owner === db.me()) { S.draft = clone(r); return go('workout'); }
   S.shared = [r]; recipePreview(r);
 }

@@ -52,6 +52,11 @@ create table if not exists tb_builds (
   target_kg numeric(5,1),
   created_at timestamptz not null default now()
 );
+-- how each day's workout is chosen: in order, shuffled, or set per weekday (day_plan: {"1": recipe uuid, ...}, 0 = Sunday)
+alter table tb_builds add column if not exists plan text not null default 'order';
+alter table tb_builds add column if not exists day_plan jsonb not null default '{}'::jsonb;
+alter table tb_builds drop constraint if exists tb_builds_plan_check;
+alter table tb_builds add constraint tb_builds_plan_check check (plan in ('order', 'shuffle', 'days'));
 
 -- ---------------------------------------------------------------- completions (visible to group peers)
 create table if not exists tb_completions (

@@ -64,6 +64,36 @@ export function nextRecipeId(recipeIds, completions) {
   return recipeIds[(recipeIds.indexOf(last.recipe_id) + 1) % recipeIds.length];
 }
 
+/** Small stable hash, so a shuffled pick stays the same all day. */
+function hash(str) { let h = 2166136261; for (const ch of str) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+/** Which workout of a build to do on a date.
+ *  plan 'order'   = the one after the most recently finished one (the date is ignored);
+ *  plan 'shuffle' = a random one, fixed for the day, never the same as the last one finished before that day;
+ *  plan 'days'    = the one set for that weekday; on a rest day, the next planned one.
+ *  ids = the build's workouts that still exist. */
+export function pickWorkoutId(build, ids, completions, date = new Date()) {
+  if (!ids || !ids.length) return null;
+  const plan = build?.plan || 'order';
+  if (plan === 'days') {
+    const dp = build.day_plan || {};
+    for (let k = 0; k < 7; k++) { const id = dp[addDays(date, k).getDay()]; if (id && ids.includes(id)) return id; }
+    return ids[0];
+  }
+  if (plan === 'shuffle') {
+    if (ids.length === 1) return ids[0];
+    const key = dayKey(date);
+    const last = [...completions].filter(c => c.day < key && ids.includes(c.recipe_id))
+      .sort((a, b) => (a.finished_at < b.finished_at ? 1 : -1))[0];
+    const pool = ids.filter(id => id !== last?.recipe_id);
+    return pool[hash(`${build.id || ''}|${key}`) % pool.length];
+  }
+  return nextRecipeId(ids, completions);
+}
+
+/** Rest days for a build planned by weekday = the weekdays with no workout. */
+export function restDaysOfPlan(dayPlan = {}) { return [0, 1, 2, 3, 4, 5, 6].filter(n => !dayPlan[n]); }
+
 export function formFor(count) {
   let i = 0;
   while (i + 1 < FORMS.length && count >= FORMS[i + 1]) i++;
