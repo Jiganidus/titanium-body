@@ -1,6 +1,6 @@
 // Voice, beeps and recordings.
 let ctx = null;
-let settings = { tts: true, beeps: true, recorded: true, voice: '', rate: 1 };
+let settings = { tts: true, beeps: true, recorded: true, voice: '', rate: 1, countIn: 5, nextUp: true };
 export function setVoiceSettings(s) { settings = { ...settings, ...(s || {}) }; }
 export function voiceSettings() { return settings; }
 
@@ -26,9 +26,66 @@ export function beep(freq = 880, dur = 0.12, vol = 0.25) {
   } catch { }
 }
 
+// ---------------------------------------------------------------- sound effects (synthesised, no files)
+export const SFX = [
+  ['beep', 'Beep'], ['double', 'Double beep'], ['low', 'Low beep'], ['chirp', 'Rising chirp'],
+  ['bell', 'Bell'], ['whistle', 'Whistle'], ['breath', 'Breathing (plays through the rest)'], ['none', 'No sound'],
+];
+export const DEFAULT_SFX = { ex: { start: 'beep', end: 'low' }, rest: { start: 'breath', end: 'none' } };
+function tone(freq, start, dur, vol = 0.28, type = 'sine', toFreq = null) {
+  const t = ctx.currentTime + start;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (toFreq) o.frequency.exponentialRampToValueAtTime(toFreq, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+let noiseBuf = null;
+function noise() {
+  if (noiseBuf) return noiseBuf;
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return noiseBuf;
+}
+function breathOnce(start = 0) {
+  // one slow breath: soft inhale (rising), pause, longer exhale (falling)
+  const mk = (t0, len, f0, f1, peak) => {
+    const t = ctx.currentTime + t0;
+    const src = ctx.createBufferSource(); src.buffer = noise();
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(f0, t); bp.frequency.linearRampToValueAtTime(f1, t + len);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + len * 0.45); g.gain.linearRampToValueAtTime(0.0001, t + len);
+    src.connect(bp); bp.connect(g); g.connect(ctx.destination); src.start(t); src.stop(t + len + 0.05);
+  };
+  mk(start, 1.7, 700, 1300, 0.22);
+  mk(start + 2.0, 2.4, 1100, 500, 0.18);
+}
+let breathTimer = null;
+export function stopBreathing() { clearInterval(breathTimer); breathTimer = null; }
+/** Plays a sound effect. 'breath' loops until stopBreathing() unless once = true. */
+export function sfx(id, once = false) {
+  if (!settings.beeps || !ctx || !id || id === 'none') return;
+  try {
+    switch (id) {
+      case 'beep': tone(880, 0, 0.18); break;
+      case 'double': tone(880, 0, 0.12); tone(880, 0.17, 0.14); break;
+      case 'low': tone(330, 0, 0.45, 0.32, 'triangle'); break;
+      case 'chirp': tone(520, 0, 0.28, 0.25, 'sine', 1240); break;
+      case 'bell': [1, 2.76, 5.4].forEach((m, i) => tone(660 * m, 0, 1.6 / (i + 1), 0.22 / (i + 1))); break;
+      case 'whistle': tone(1900, 0, 0.18, 0.16, 'sine', 2300); tone(2300, 0.22, 0.35, 0.16, 'sine', 1800); break;
+      case 'breath': breathOnce(); if (!once) { stopBreathing(); breathTimer = setInterval(breathOnce, 5200); } break;
+    }
+  } catch { }
+}
+/** Count-in tick: n seconds left (higher pitch on the last one). */
+export function tick(n) { if (settings.beeps && ctx) try { tone(n === 1 ? 1175 : 740, 0, 0.11, 0.22); } catch { } }
+
 export function voices() {
   if (!('speechSynthesis' in window)) return [];
-  return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+  return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang))
+    .sort((a, b) => (b.localService - a.localService) || a.name.localeCompare(b.name));
 }
 
 export function speak(text) {

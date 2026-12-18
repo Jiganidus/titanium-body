@@ -80,9 +80,9 @@ export function expandRecipe(r) {
     base = [];
     const count = Math.max(1, +u.count || 1);
     for (let i = 0; i < count; i++) {
-      base.push({ t: 'ex', ex: u.ex || null, name: u.name || 'Interval', secs: Math.max(1, +u.secs || 30),
+      base.push({ t: 'ex', ex: u.ex || null, name: u.name || (u.ex ? '' : 'Interval'), secs: Math.max(1, +u.secs || 30),
                   cmd_start: u.cmd_start || '', cmd_end: u.cmd_end || '', audio_start: u.audio_start, audio_end: u.audio_end,
-                  label: `Interval ${i + 1} of ${count}` });
+                  snd_start: u.snd_start, snd_end: u.snd_end, label: `Interval ${i + 1} of ${count}` });
       if (+u.rest > 0) base.push({ t: 'rest', name: 'Rest', secs: +u.rest, cmd_start: '', cmd_end: '' });
     }
   } else base = (r.steps || []).map(s => ({ ...s }));

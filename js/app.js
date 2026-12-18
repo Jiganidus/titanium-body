@@ -1,8 +1,8 @@
-import * as db from './db.js?v=4';
-import { icon, ICON_CHOICES } from './icons.js?v=4';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=4';
-import { Player } from './player.js?v=4';
-import * as voice from './voice.js?v=4';
+import * as db from './db.js?v=5';
+import { icon, ICON_CHOICES } from './icons.js?v=5';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=5';
+import { Player } from './player.js?v=5';
+import * as voice from './voice.js?v=5';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -47,7 +47,7 @@ function stepName(s) { return s.name || exInfo(s.ex)?.n || (s.t === 'rest' ? 'Re
 async function saveProfile(patch) { S.profile = await db.saveProfile({ ...S.profile, ...patch }); }
 async function go(route) {
   if (S.dirty && route !== S.route && !(await confirmBox('Leave without saving this recipe?', 'Leave'))) return;
-  if (route !== S.route) { S.dirty = false; S.draft = null; }
+  if (route !== S.route && !(route === 'workout' && S.route === 'summary')) { S.dirty = false; S.draft = null; }
   S.route = route; location.hash = route; render(); window.scrollTo(0, 0);
 }
 function confirmBox(msg, ok = 'OK', danger = false) {
@@ -115,7 +115,7 @@ async function importStarterBuild(key) {
 function render() {
   if (!db.me() || !S.profile) return renderOnboarding();
   const r = S.route.split('/')[0];
-  const fn = { home: renderHome, workout: renderWorkout, stats: renderStats, groups: renderGroups, prefs: renderSettings, browse: renderBrowse }[r] || renderHome;
+  const fn = { home: renderHome, workout: renderWorkout, stats: renderStats, groups: renderGroups, prefs: renderSettings, browse: renderBrowse, summary: renderSummary }[r] || renderHome;
   fn();
 }
 
@@ -253,8 +253,8 @@ function renderWorkout() {
         <div class="row mt"><div class="field grow"><label>Interval timer (sec)</label><input id="u-secs" type="number" inputmode="numeric" min="1" value="${u.secs}"></div>
           <div class="field grow" style="margin-top:0"><label>Interval amount</label><input id="u-count" type="number" inputmode="numeric" min="1" value="${u.count}"></div></div>
         <div class="field"><label>Rest between intervals (sec, 0 = none)</label><input id="u-rest" type="number" inputmode="numeric" min="0" value="${u.rest}"></div>
-        ${cmdField('u', 'start', 'Interval command (said at the start)', u.cmd_start, u.audio_start)}
-        ${cmdField('u', 'end', 'Said at the end (optional)', u.cmd_end, u.audio_end)}
+        ${cueBlock('u', 'start', { ...u, t: 'ex' })}
+        ${cueBlock('u', 'end', { ...u, t: 'ex' })}
       </div>` : `
       <div>${d.steps.map((s, i) => stepRow(s, i)).join('') || '<div class="empty card mt">No steps yet. Add an exercise to begin.</div>'}</div>
       <div class="row mt"><button class="btn ghost-o grow" data-act="add-ex">${icon('plus', 18)} Add exercise</button><button class="btn grow" data-act="add-rest">${icon('plus', 18)} Add rest</button></div>`}
@@ -281,9 +281,46 @@ function stepRow(s, i) {
   return `<div class="step ex"><span class="num">${i + 1}</span>${thumb(s.ex)}<button class="grow" data-act="step" data-arg="${i}"><b class="ellipsis" style="display:block">${esc(stepName(s))}</b><span class="small muted">${fmt(s.secs)}${s.cmd_start ? ` · “${esc(s.cmd_start.slice(0, 26))}${s.cmd_start.length > 26 ? '…' : ''}”` : ''}${s.audio_start ? ' · ' + icon('mic', 13) : ''}</span></button>
     <span class="mv"><button data-act="mv" data-arg="${i}:-1">${icon('up', 16)}</button><button data-act="mv" data-arg="${i}:1">${icon('down', 16)}</button></span></div>`;
 }
-function cmdField(scope, which, label, text, audio) {
-  return `<div class="field"><label>${label}</label><div class="row"><input class="grow" id="${scope}-cmd-${which}" value="${esc(text || '')}" placeholder="${which === 'start' ? 'e.g. Pull!' : 'e.g. Rest'}">
-    ${recBtns(scope, which, audio)}</div></div>`;
+function defaultSpeech(s, which = 'start') {
+  if (which === 'end') return '';
+  if (s.t === 'rest') return 'Rest.';
+  const e = exInfo(s.ex), name = stepName(s);
+  return e?.how ? `${name}. ${e.how}` : `${name}.`;
+}
+function cueSays(s, which) {
+  if (s['audio_' + which]) return 'Plays your recording';
+  const txt = s['cmd_' + which];
+  if (txt) return `Says: “${txt}”`;
+  const d = defaultSpeech(s, which);
+  return d ? `Says (default): “${d}”` : 'Says nothing';
+}
+function cueBlock(scope, which, s) {
+  const kind = s.t === 'rest' ? 'rest' : 'ex';
+  const snd = s['snd_' + which] || voice.DEFAULT_SFX[kind][which];
+  const title = which === 'start' ? (kind === 'rest' ? 'When the rest starts' : 'When it starts') : (kind === 'rest' ? 'When the rest ends' : 'When it ends');
+  const ph = which === 'start' ? (kind === 'rest' ? 'Blank = “Rest.”' : 'Blank = name + how to do it') : 'Blank = say nothing';
+  return `<div class="cue mt"><div class="row between"><b>${title}</b><button class="chip" data-act="cue-play" data-arg="${scope}:${which}">${icon('speaker', 15)} Hear it</button></div>
+    <div class="field" style="margin-top:8px"><label>Sound effect</label><select id="${scope}-snd-${which}">${voice.SFX.filter(([k]) => k !== 'breath' || (kind === 'rest' && which === 'start')).map(([k, n]) => `<option value="${k}" ${k === snd ? 'selected' : ''}>${n}${k === voice.DEFAULT_SFX[kind][which] ? ' (default)' : ''}</option>`).join('')}</select></div>
+    <div class="field"><label>Voice: type your own words (optional)</label><div class="row"><input class="grow" id="${scope}-cmd-${which}" value="${esc(s['cmd_' + which] || '')}" placeholder="${esc(ph)}">${recBtns(scope, which, s['audio_' + which])}</div>
+    <div class="tiny muted" id="${scope}-says-${which}" style="margin-top:5px">${esc(cueSays(s, which))}</div></div></div>`;
+}
+function bindCue(root, scope, obj, onChange) {
+  for (const which of ['start', 'end']) {
+    root.querySelector(`#${scope}-snd-${which}`)?.addEventListener('change', e => { obj['snd_' + which] = e.target.value; onChange?.(); });
+    root.querySelector(`#${scope}-cmd-${which}`)?.addEventListener('input', e => {
+      obj['cmd_' + which] = e.target.value; onChange?.();
+      const h = root.querySelector(`#${scope}-says-${which}`); if (h) h.textContent = cueSays(obj, which);
+    });
+  }
+}
+function playCue(s, which) {
+  voice.unlockAudio();
+  setTimeout(() => {
+    const kind = s.t === 'rest' ? 'rest' : 'ex';
+    voice.sfx(s['snd_' + which] || voice.DEFAULT_SFX[kind][which], true);
+    const txt = s['cmd_' + which] || defaultSpeech(s, which);
+    setTimeout(() => voice.say(txt, s['audio_' + which]), 380);
+  }, 80);
 }
 function recBtns(scope, which, audio) {
   if (!voice.canRecord()) return '';
@@ -298,8 +335,7 @@ function bindWorkoutInputs() {
   on('u-secs', v => d.uniform.secs = Math.max(1, parseInt(v) || 0));
   on('u-count', v => d.uniform.count = Math.max(1, parseInt(v) || 0));
   on('u-rest', v => d.uniform.rest = Math.max(0, parseInt(v) || 0));
-  on('u-cmd-start', v => d.uniform.cmd_start = v);
-  on('u-cmd-end', v => d.uniform.cmd_end = v);
+  bindCue(document, 'u', d.uniform, () => { S.dirty = true; });
   document.getElementById('w-build')?.addEventListener('change', async e => {
     if (e.target.value === '__new') { e.target.value = activeBuild()?.id || ''; return buildSheet(null); }
     await saveProfile({ active_build: e.target.value, rest_days: S.builds.find(x => x.id === e.target.value)?.rest_days || [] });
@@ -327,13 +363,15 @@ function drawStepSheet() {
     <div class="field mt"><label>Name shown and spoken</label><input id="s-name" maxlength="50" value="${esc(s.name || '')}" placeholder="${esc(exInfo(s.ex)?.n || 'e.g. Pull-ups')}"></div>` : ''}
     <div class="field"><label>Timer (seconds)</label><input id="s-secs" type="number" inputmode="numeric" min="1" value="${s.secs}">
       <div class="row wrap mt" style="margin-top:8px">${[10, 15, 20, 30, 45, 60, 90, 120].map(n => `<button class="chip ${+s.secs === n ? 'on' : ''}" data-act="s-secs" data-arg="${n}">${n < 60 ? n + 's' : n / 60 + 'm'}</button>`).join('')}</div></div>
-    ${cmdField('s', 'start', s.t === 'rest' ? 'Said when the rest starts (blank = “Rest. Next up…”)' : 'Command said at the start (blank = the name)', s.cmd_start, s.audio_start)}
-    ${cmdField('s', 'end', 'Said at the end (optional)', s.cmd_end, s.audio_end)}
+    ${cueBlock('s', 'start', s)}
+    ${cueBlock('s', 'end', s)}
+    <p class="tiny dim" style="margin:8px 2px 0">Every step also gets 5-4-3-2-1 beeps at the end${s.secs >= 14 ? ' and a “Next up …” call' : ''}. Change these in Settings.</p>
     <button class="btn primary block mt2" data-act="s-save">${sidx < 0 ? 'Add step' : 'Save step'}</button>
     ${sidx >= 0 ? `<div class="row mt"><button class="btn grow" data-act="s-dup">${icon('copy', 18)} Duplicate</button><button class="btn danger grow" data-act="s-del">${icon('trash', 18)} Delete</button></div>` : ''}`, el => {
     const on = (id, f) => el.querySelector('#' + id)?.addEventListener('input', e => f(e.target.value));
-    on('s-name', v => s.name = v); on('s-secs', v => s.secs = Math.max(1, parseInt(v) || 0));
-    on('s-cmd-start', v => s.cmd_start = v); on('s-cmd-end', v => s.cmd_end = v);
+    on('s-name', v => { s.name = v; const h = el.querySelector('#s-says-start'); if (h) h.textContent = cueSays(s, 'start'); });
+    on('s-secs', v => s.secs = Math.max(1, parseInt(v) || 0));
+    bindCue(el, 's', s);
   });
 }
 
@@ -413,9 +451,9 @@ function voiceSheet() {
   const d = S.draft;
   const rows = d.mode === 'uniform' ? [['u', 'Every interval', d.uniform]] : d.steps.map((s, i) => [`v${i}`, `${i + 1}. ${stepName(s)}`, s]).filter(x => x[2].t === 'ex');
   sheet(`<div class="row"><h3 class="grow">Voice commands</h3><button class="iconbtn" data-act="sheet-close">${icon('x', 22)}</button></div>
-    <p class="small muted">Record your own voice for the start of each exercise. Where there's no recording, the app reads the text out loud. Change the reading voice in Settings.</p>
+    <p class="small muted">Record your own voice for the start of each exercise. Where there's no recording, your phone's voice reads your words, or the exercise name and how to do it if you left it blank. Tap a step's ▶ to hear it.</p>
     ${!voice.canRecord() ? '<div class="card">Recording isn\'t supported in this browser.</div>' : ''}
-    <div class="list mt">${rows.map(([sc, label, s]) => `<div class="item"><span class="grow ellipsis">${esc(label)}<br><span class="small muted">${s.audio_start ? 'Your recording' : `Reads: “${esc(s.cmd_start || stepName(s))}”`}</span></span>${recBtns(sc, 'start', s.audio_start)}</div>`).join('') || '<div class="empty">Add exercises first.</div>'}</div>
+    <div class="list mt">${rows.map(([sc, label, s]) => `<div class="item"><span class="grow ellipsis">${esc(label)}<br><span class="small muted">${esc(cueSays(sc === 'u' ? { ...s, t: 'ex' } : s, 'start'))}</span></span><button class="btn" data-act="cue-play" data-arg="${sc}:start" aria-label="Hear it">${icon('speaker', 18)}</button>${recBtns(sc, 'start', s.audio_start)}</div>`).join('') || '<div class="empty">Add exercises first.</div>'}</div>
     <button class="btn primary block mt2" data-act="w-save-close">Save recipe</button>`);
 }
 
@@ -453,6 +491,36 @@ async function copyRecipe(id, addToBuild) {
   if (addToBuild && b) { b.recipe_ids.push(nr.id); Object.assign(b, await db.saveBuild(b)); }
   closeSheet(); toast(addToBuild && b ? `Added to ${b.name}.` : 'Added to your recipes.');
   S.draft = clone(nr); S.dirty = false; go('workout');
+}
+
+// ---------------------------------------------------------------- recipe summary (after saving)
+function renderSummary() {
+  const d = S.draft;
+  if (!d || !d.id) return go('workout');
+  const base = d.mode === 'uniform' ? expandRecipe({ ...d, loops: 1 }) : d.steps.filter(s => +s.secs > 0);
+  const loops = Math.max(1, +d.loops || 1);
+  const total = totalSecs(d);
+  const work = expandRecipe(d).filter(s => s.t === 'ex').reduce((a, s) => a + +s.secs, 0);
+  const b = activeBuild();
+  $app.innerHTML = `<div class="screen">
+    <div class="topbar"><span style="width:42px"></span><h2>Saved</h2><span style="width:42px"></span></div>
+    <div class="plate"><div class="head" style="font-size:24px">${esc(d.name)}</div>
+      <div class="row between small" style="margin-top:6px"><span>Total <b>${fmtLong(total)}</b></span><span>Work <b>${fmtLong(work)}</b></span><span>Rest <b>${fmtLong(total - work)}</b></span></div></div>
+    <div class="card mt"><div class="card-h"><span class="grow">${loops > 1 ? `One round · repeat ×${loops}` : 'Steps'}</span><span>${base.length}</span></div>
+      <div class="list">${base.map((s, i) => `<div class="item sumrow ${s.t}"><span class="num dim">${i + 1}</span><span class="grow ellipsis">${s.t === 'rest' ? '<span class="muted">Rest</span>' : esc(stepName(s))}</span><b>${fmt(s.secs)}</b></div>`).join('')}</div>
+      ${loops > 1 ? `<div class="row between mt small"><span class="muted">One round</span><b>${fmtLong(base.reduce((a, s) => a + +s.secs, 0))}</b></div><div class="row between small"><span class="muted">× ${loops} rounds${expandRecipe(d).length < base.length * loops ? ' (last rest dropped)' : ''}</span><b>${fmtLong(total)}</b></div>` : ''}
+      <div class="row between mt" style="border-top:1px solid var(--line);padding-top:10px"><b>Total workout</b><b class="orange" style="font-size:18px">${fmtLong(total)}</b></div></div>
+    ${b && !b.recipe_ids.includes(d.id) ? `<button class="btn block mt" data-act="w-addbuild-sum">${icon('plus', 18)} Add to ${esc(b.name)} rotation</button>` : ''}
+    <div class="col mt2">
+      <button class="btn block" data-act="sum-edit">${icon('edit', 18)} Edit</button>
+      <button class="btn ghost-o block" data-act="w-share">${icon('share', 18)} Share with friends</button>
+      <button class="btn primary block" data-act="sum-home">${icon('back', 18)} Home</button>
+    </div>
+  </div>`;
+}
+function fmtLong(secs) {
+  secs = Math.round(secs); const m = Math.floor(secs / 60), s = secs % 60;
+  return m ? `${m} min${s ? ` ${s} s` : ''}` : `${s} s`;
 }
 
 // ---------------------------------------------------------------- stats
@@ -562,9 +630,12 @@ function renderSettings() {
     <div class="card mt"><div class="card-h">Voice & sounds</div>
       ${toggleRow('tts', 'Read commands out loud', vs.tts)}
       ${toggleRow('recorded', 'Play my recordings when there are some', vs.recorded)}
-      ${toggleRow('beeps', 'Beeps (3-2-1 and step changes)', vs.beeps)}
-      <div class="field mt"><label>Reading voice</label><select id="st-voice"><option value="">Phone default</option>${vlist.map(v => `<option ${v.name === vs.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+      ${toggleRow('beeps', 'Sound effects and count-in beeps', vs.beeps)}
+      ${toggleRow('nextUp', 'Say “Next up …” before each step changes', vs.nextUp !== false)}
+      <div class="field mt"><label>Count-in beeps at the end of each step</label><div class="seg"><button data-act="st-count" data-arg="5" class="${+vs.countIn !== 3 ? 'on' : ''}">From 5</button><button data-act="st-count" data-arg="3" class="${+vs.countIn === 3 ? 'on' : ''}">From 3</button></div></div>
+      <div class="field mt"><label>Reading voice (your phone's built-in voices)</label><select id="st-voice"><option value="">Phone default</option>${vlist.map(v => `<option ${v.name === vs.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Speed · <span id="st-rate-v">${(+vs.rate).toFixed(1)}×</span></label><input id="st-rate" type="range" min="0.6" max="1.6" step="0.1" value="${vs.rate}" style="padding:0"></div>
+      <p class="tiny muted" style="margin:6px 2px 0">iPhone: for nicer voices, open the Settings app → Accessibility → Spoken Content → Voices → English, download an “Enhanced” or “Premium” voice, then reopen this app and pick it here. Samsung: open the Settings app → General management → Text-to-speech to change the engine and voice.</p>
       <button class="btn block mt" data-act="st-test">${icon('speaker', 18)} Test voice</button></div>
     <div class="card mt"><div class="card-h">Install on your phone</div>
       <p class="small" style="margin:0"><b>iPhone:</b> open this page in Safari → tap the Share button → <b>Add to Home Screen</b>.<br><b>Android:</b> open in Chrome → tap ⋮ → <b>Install app</b> (or Add to Home screen).</p>
@@ -597,7 +668,7 @@ function startWorkout(r = todaysRecipe()) {
   const el = document.createElement('div'); el.className = 'player'; el.id = 'player';
   document.body.appendChild(el);
   el.addEventListener('click', handleClick);
-  P = new Player(steps, { onUpdate: drawPlayer, onFinish: finishWorkout, nameOf: stepName });
+  P = new Player(steps, { onUpdate: drawPlayer, onFinish: finishWorkout, nameOf: stepName, speechOf: s => s.cmd_start || defaultSpeech(s) });
   P.start();
 }
 let lastKey = '', flip = 0, flipT = 0;
@@ -771,7 +842,15 @@ const A = {
   'clip-play'(url) { voice.unlockAudio(); voice.preloadClip(url); new Audio(url).play().catch(() => toast('Could not play the recording.')); },
   'clip-del'(arg) { const [sc, w] = arg.split(':'); setAudio(sc, w, null); S.dirty = true; },
   'voice-sheet'() { voiceSheet(); },
-  async 'w-save'(_, btn) { await saveDraft(btn); },
+  'cue-play'(arg) {
+    const [sc, w] = arg.split(':');
+    const obj = sc === 's' ? sdraft : sc === 'u' ? { ...S.draft.uniform, t: 'ex' } : S.draft.steps[+sc.slice(1)];
+    if (obj) playCue(obj, w);
+  },
+  's-play'(i) { playCue(S.draft.steps[+i], 'start'); },
+  'sum-edit'() { go('workout'); },
+  'sum-home'() { go('home'); },
+  async 'w-save'(_, btn) { if (await saveDraft(btn)) { S.route = 'summary'; location.hash = 'summary'; renderSummary(); window.scrollTo(0, 0); } },
   async 'w-save-close'(_, btn) { if (await saveDraft(btn)) closeSheet(); },
   async 'w-copy'() { await copyRecipe(S.draft.id, false); },
   async 'w-del'() {
@@ -781,6 +860,7 @@ const A = {
     for (const b of S.builds.filter(b => b.recipe_ids.includes(S.draft.id))) { b.recipe_ids = b.recipe_ids.filter(x => x !== S.draft.id); await db.saveBuild(b); }
     S.draft = null; S.dirty = false; renderWorkout(); toast('Recipe deleted.');
   },
+  async 'w-addbuild-sum'() { const b = activeBuild(); b.recipe_ids.push(S.draft.id); Object.assign(b, await db.saveBuild(b)); renderSummary(); toast(`Added to ${b.name}.`); },
   async 'w-addbuild'() { const b = activeBuild(); b.recipe_ids.push(S.draft.id); Object.assign(b, await db.saveBuild(b)); renderWorkout(); toast(`Added to ${b.name}.`); },
   async 'w-share'() {
     if (S.dirty && !(await saveDraft())) return;
@@ -830,7 +910,8 @@ const A = {
   'st-sex'(arg) { S.profile.sex = arg; renderSettings(); },
   async 'st-save'() { const n = document.getElementById('st-name').value.trim(); if (!n) return toast('Enter a name.'); await saveProfile({ name: n, sex: S.profile.sex }); toast('Profile saved.'); },
   'st-toggle'(key) { saveVoice({ [key]: !voice.voiceSettings()[key] }); renderSettings(); },
-  'st-test'() { voice.unlockAudio(); setTimeout(() => { voice.beep(880); voice.speak('Three, two, one. Go! Pull-ups.'); }, 120); },
+  'st-count'(n) { saveVoice({ countIn: +n }); renderSettings(); },
+  'st-test'() { voice.unlockAudio(); setTimeout(() => { voice.sfx('beep', true); setTimeout(() => voice.speak('Pull-ups. Grab the bar with your palms facing forward. Next up, dips.'), 380); }, 120); },
   async 'st-reset'() { if (!(await confirmBox('Delete all test data on this device?', 'Delete', true))) return; localStorage.clear(); location.reload(); },
   start() { startWorkout(); },
   'p-pause'() { P?.togglePause(); },
@@ -909,7 +990,7 @@ async function handleSharedRecipe() {
     console.error(e);
     $app.innerHTML = `<div class="screen"><div class="brand mt2">TITANIUM BODY</div><div class="card mt2">Couldn't load: ${esc(e.message)}<br><button class="btn mt" onclick="location.reload()">Try again</button></div></div>`;
   }
-  window.addEventListener('hashchange', () => { const r = location.hash.slice(1) || 'home'; if (r !== S.route) { S.route = r; S.draft = null; S.dirty = false; closeSheet(); render(); } });
+  window.addEventListener('hashchange', () => { const r = location.hash.slice(1) || 'home'; if (r !== S.route) { const keep = (r === 'workout' && S.route === 'summary'); S.route = r; if (!keep) { S.draft = null; S.dirty = false; } closeSheet(); render(); } });
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { if (S.route === 'prefs') renderSettings(); };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();

@@ -194,3 +194,7 @@ h1 { font-size: 28px; } h2 { font-size: 22px; } h3 { font-size: 16px; }
 .step.ex .muted { color: #464c54; }
 .step.ex .ic { color: #2b3036; }
 .badge-o.mt { margin-top: 10px; }
+.cue { border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; background: #ffffff05; }
+.cue .chip { padding: 4px 10px; }
+.sumrow .num { width: 22px; font-size: 13px; }
+.sumrow.rest { opacity: .8; }
