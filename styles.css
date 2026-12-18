@@ -229,3 +229,27 @@ h1 { font-size: 28px; } h2 { font-size: 22px; } h3 { font-size: 16px; }
 .swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 8px; border-radius: 12px; border: 1.5px solid var(--line2); font-size: 12px; color: var(--mid); }
 .swatch i { width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 12px currentColor; }
 .swatch.on { border-color: var(--orange); color: var(--txt); background: rgba(var(--acc-rgb), .12); }
+
+/* Aura: drawn in the accent colour over the avatar, stronger at higher forms */
+.avatar-stage .aura { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0; }
+.avatar-stage .aura::before { content: ""; position: absolute; inset: 6% 24% 16%; border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 38%, rgba(var(--acc-rgb), .55) 62%, rgba(var(--acc-rgb), .25) 82%, transparent 100%);
+  filter: blur(8px); animation: auraPulse 2.6s ease-in-out infinite; }
+.avatar-stage .aura i { position: absolute; inset: 4% 20% 14%; display: none; filter: blur(4px);
+  background:
+    radial-gradient(7% 20% at 8% 66%, rgba(var(--acc-rgb), .9), transparent 70%),
+    radial-gradient(7% 20% at 92% 60%, rgba(var(--acc-rgb), .9), transparent 70%),
+    radial-gradient(6% 16% at 14% 34%, rgba(var(--acc-rgb), .8), transparent 70%),
+    radial-gradient(6% 16% at 86% 30%, rgba(var(--acc-rgb), .8), transparent 70%),
+    radial-gradient(6% 12% at 50% 2%, rgba(var(--acc-rgb), .7), transparent 70%);
+  animation: auraFlame 1.4s ease-in-out infinite alternate; }
+.avatar-stage .aura[data-f="2"] { opacity: .35; }
+.avatar-stage .aura[data-f="3"] { opacity: .55; }
+.avatar-stage .aura[data-f="4"] { opacity: .8; }
+.avatar-stage .aura[data-f="5"] { opacity: 1; }
+.avatar-stage .aura[data-f="4"] i, .avatar-stage .aura[data-f="5"] i { display: block; }
+.avatar-stage .aura[data-f="5"]::before { inset: 0 16% 12%; animation-duration: 1.8s; }
+.avatar-stage .aura[data-f="5"] i { inset: 0 12% 10%; animation-duration: .9s; }
+@keyframes auraPulse { 0%,100% { transform: scale(.96); opacity: .8; } 50% { transform: scale(1.04); opacity: 1; } }
+@keyframes auraFlame { from { transform: translateY(2%) scaleY(.96); opacity: .7; } to { transform: translateY(-3%) scaleY(1.06); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .avatar-stage .aura::before, .avatar-stage .aura i { animation: none; } }

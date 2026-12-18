@@ -1,8 +1,8 @@
-import * as db from './db.js?v=8';
-import { icon, ICON_CHOICES } from './icons.js?v=8';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=8';
-import { Player } from './player.js?v=8';
-import * as voice from './voice.js?v=8';
+import * as db from './db.js?v=9';
+import { icon, ICON_CHOICES } from './icons.js?v=9';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=9';
+import { Player } from './player.js?v=9';
+import * as voice from './voice.js?v=9';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -40,6 +40,7 @@ function exInfo(id) {
 }
 function imgUrl(p) { return !p ? '' : /^(https?:|data:|img\/)/.test(p) ? p : FDB + p; }
 function exImgs(id) { const e = exInfo(id); return e ? e.img.map(imgUrl) : []; }
+function avatarInner(sex, count, alt = '') { return `<div class="beam"></div><img src="${avatarSrc(sex, count)}" alt="${alt}"><div class="aura" data-f="${formFor(count).index}"><i></i></div>`; }
 function avatarSrc(sex, count) { return `img/avatar/${sex === 'f' ? 'f' : 'm'}${formFor(count).index}.png`; }
 const myDone = () => S.mine.filter(c => c.user_id === db.me());
 const doneDaysOf = (cs, uid) => new Set(cs.filter(c => c.user_id === uid).map(c => c.day));
@@ -143,7 +144,7 @@ function renderOnboarding() {
   $app.innerHTML = `<div class="screen frame">
     <div class="brand mt2" style="font-size:34px">TITANIUM BODY<span class="dot">.</span></div>
     <p class="muted" style="text-align:center;margin:6px 0 4px">Your pocket coach. Pick a goal, press start, don't break the chain.</p>
-    <div class="avatar-stage" style="max-width:190px"><div class="beam"></div><img src="img/avatar/${onb.sex}0.png" alt=""></div>
+    <div class="avatar-stage" style="max-width:190px">${avatarInner(onb.sex, 0)}</div>
     ${join ? `<div class="card mb small">${icon('users', 18)} You've been invited to a group. You'll join it as soon as you're set up.</div>` : ''}
     <div class="field"><label>Your name</label><input id="onb-name" maxlength="40" placeholder="e.g. John" autocomplete="given-name"></div>
     <div class="field"><label>Sex</label><div class="seg"><button data-act="onb-sex" data-arg="m" class="${onb.sex === 'm' ? 'on' : ''}">Male</button><button data-act="onb-sex" data-arg="f" class="${onb.sex === 'f' ? 'on' : ''}">Female</button></div></div>
@@ -169,7 +170,7 @@ function renderHome() {
       </div>
       <button class="iconbtn" data-act="go" data-arg="prefs" aria-label="Settings">${icon('gear', 26)}</button>
     </div>
-    <div class="avatar-stage"><div class="beam"></div><img src="${avatarSrc(S.profile.sex, count)}" alt="Your avatar"></div>
+    <div class="avatar-stage">${avatarInner(S.profile.sex, count, 'Your avatar')}</div>
     <div class="who">
       <div class="name">${esc(S.profile.name)}</div>
       <div class="muted">${S.profile.sex === 'f' ? 'Female' : 'Male'} · Level ${count}</div>
@@ -686,7 +687,7 @@ function renderMember() {
   $app.innerHTML = `<div class="screen">
     <div class="topbar"><button class="iconbtn" data-act="go" data-arg="groups" aria-label="Back">${icon('back', 24)}</button><h2>${esc(p.name)}</h2><div style="width:42px"></div></div>
     <div class="row" style="align-items:center">
-      <div class="avatar-stage" style="width:140px;margin:0"><div class="beam"></div><img src="${avatarSrc(p.sex, n)}" alt=""></div>
+      <div class="avatar-stage" style="width:140px;margin:0">${avatarInner(p.sex, n)}</div>
       <div class="grow"><div class="muted">${p.sex === 'f' ? 'Female' : 'Male'} · Level ${n}</div>
         <div class="badge-o mt">${icon('flame', 16)} ${st}-day streak</div>
         <div class="small muted mt">${n} workouts · ${mins} minutes</div>
@@ -842,7 +843,7 @@ async function finishWorkout(p) {
     <div class="brand">TITANIUM BODY<span class="dot">.</span></div>
     <div class="big mt2">${counted && !err ? 'DONE!' : 'FINISHED'}</div>
     <p class="muted">${esc(run.recipe.name)} · ${fmt(run.total)}</p>
-    ${fAfter > fBefore ? `<div class="card mt"><b class="orange">New form unlocked!</b><div class="avatar-stage" style="max-width:220px"><div class="beam"></div><img src="${avatarSrc(S.profile.sex, after)}" alt=""></div></div>` : ''}
+    ${fAfter > fBefore ? `<div class="card mt"><b class="orange">New form unlocked!</b><div class="avatar-stage" style="max-width:220px">${avatarInner(S.profile.sex, after)}</div></div>` : ''}
     ${counted && !err ? `<div class="badge-o mt2">${icon('flame', 18)} ${myStreak()}-day streak</div><p class="muted">Level ${after}${formFor(after).toGo ? ` · next form in ${formFor(after).toGo}` : ''}</p>`
       : err ? `<p class="orange">Couldn't save this workout (${esc(err)}). Check your connection and tap Save again.</p><button class="btn primary" data-act="p-retry">Save again</button>`
       : '<p class="orange">An exercise was skipped, so today doesn\'t count. Run it again to keep your streak.</p>'}
