@@ -388,7 +388,7 @@ function stepSheet(i, fresh) {
 function drawStepSheet() {
   const s = sdraft, imgs = exImgs(s.ex);
   sheet(`<h3 class="mb">${sidx < 0 ? 'Add' : 'Edit'} ${s.t === 'rest' ? 'rest' : 'exercise'}</h3>
-    ${s.t === 'ex' ? `<button class="step ex" style="width:100%;margin:0" data-act="s-pick">${thumb(s.ex)}<span class="grow"><b>${esc(exInfo(s.ex)?.n || 'Choose from the library')}</b><br><span class="small muted">${imgs.length ? 'Tap to change picture' : '900 exercises with pictures'}</span></span>${icon('chev', 18)}</button>
+    ${s.t === 'ex' ? `<button class="step ex" style="width:100%;margin:0" data-act="s-pick">${thumb(s.ex)}<span class="grow"><b>${esc(exInfo(s.ex)?.n || 'Choose from the library')}</b><br><span class="small muted">${imgs.length ? 'Tap to change picture' : '1,000+ exercises'}</span></span>${icon('chev', 18)}</button>
     <div class="field mt"><label>Name shown and spoken</label><input id="s-name" maxlength="50" value="${esc(s.name || '')}" placeholder="${esc(exInfo(s.ex)?.n || 'e.g. Pull-ups')}"></div>` : ''}
     <div class="field"><label>Timer (seconds)</label><input id="s-secs" type="number" inputmode="numeric" min="1" value="${s.secs}">
       <div class="row wrap mt" style="margin-top:8px">${[10, 15, 20, 30, 45, 60, 90, 120].map(n => `<button class="chip ${+s.secs === n ? 'on' : ''}" data-act="s-secs" data-arg="${n}">${n < 60 ? n + 's' : n / 60 + 'm'}</button>`).join('')}</div></div>
