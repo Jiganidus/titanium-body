@@ -1,8 +1,8 @@
-import * as db from './db.js?v=14';
-import { icon, ICON_CHOICES } from './icons.js?v=14';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=14';
-import { Player } from './player.js?v=14';
-import * as voice from './voice.js?v=14';
+import * as db from './db.js?v=15';
+import { icon, ICON_CHOICES } from './icons.js?v=15';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=15';
+import { Player } from './player.js?v=15';
+import * as voice from './voice.js?v=15';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=14').then(r => r.json()), fetch('data/starter.json?v=14').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=15').then(r => r.json()), fetch('data/starter.json?v=15').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -166,26 +166,21 @@ function renderHome() {
   const doneToday = done.some(c => c.day === dayKey());
   const isRest = (S.profile.rest_days || []).includes(new Date().getDay());
   $app.innerHTML = `<div class="screen frame">
-    <div class="brand" style="margin-bottom:10px">TITANIUM BODY<span class="dot">.</span></div>
-    <div class="home-top">
-      <div class="grow" style="flex:1;min-width:0">
-        <button class="picker" data-act="pick-build"><span class="tag">Build</span><span class="ellipsis">${esc(b?.name || 'Create a build')}</span>${icon('down', 16)}</button>
-        <button class="picker" data-act="pick-recipe"><span class="tag steel">Workout</span><span class="ellipsis">${esc(r?.name || (b ? 'Add a workout' : '—'))}</span>${icon('down', 16)}</button>
-      </div>
-      <button class="iconbtn" data-act="go" data-arg="prefs" aria-label="Settings">${icon('gear', 26)}</button>
-    </div>
+    <div class="home-head"><span style="width:42px"></span><div class="brand">TITANIUM BODY<span class="dot">.</span></div><button class="iconbtn" data-act="go" data-arg="prefs" aria-label="Settings">${icon('gear', 26)}</button></div>
     <div class="avatar-stage">${avatarInner(S.profile.sex, count, 'Your avatar')}</div>
     <div class="who">
       <div class="name">${esc(S.profile.name)}</div>
       <div class="muted">${S.profile.sex === 'f' ? 'Female' : 'Male'} · Level ${count}</div>
       <div class="badge-o mt">${icon('flame', 18)} ${myStreak()}-day streak</div>
-      <div style="max-width:300px;margin:14px auto 0"><div class="bar"><i style="width:${Math.round(f.progress * 100)}%"></i></div>
-      <div class="small muted mt" style="margin-top:6px">${f.next === undefined ? 'Final form reached. Titanium.' : `Next form in ${f.toGo} workout${f.toGo === 1 ? '' : 's'}`}</div></div>
-      ${doneToday ? `<div class="done-today">${icon('check', 16)} Done today${r ? ` · up next: ${esc(r.name)}` : ''}</div>` : isRest ? `<div class="done-today">${icon('moon', 16)} Rest day. Train if you like, it still counts.</div>` : ''}
     </div>
+    <div class="pickboxes">
+      <button class="pickbox" data-act="pick-build"><span class="tag">Build</span><span class="ellipsis">${esc(b?.name || 'Create a build')}</span>${icon('down', 16)}</button>
+      <button class="pickbox" data-act="pick-recipe"><span class="tag steel">Workout</span><span class="ellipsis">${esc(r?.name || (b ? 'Add a workout' : '—'))}</span>${icon('down', 16)}</button>
+    </div>
+    ${doneToday ? `<div class="done-today">${icon('check', 16)} Done today${r ? ` · up next: ${esc(r.name)}` : ''}</div>` : isRest ? `<div class="done-today">${icon('moon', 16)} Rest day. Train if you like, it still counts.</div>` : ''}
     <div class="dock">
       <button class="side" data-act="go" data-arg="stats"><span class="knob">${icon('chart', 24)}</span>Stats</button>
-      <button class="start" data-act="start" aria-label="Start workout"><span class="in">${icon(b?.icon || 'dumbbell', 46)}START</span></button>
+      <button class="start" data-act="start" aria-label="Start workout"><span class="in">${icon('dumbbells', 50)}GO</span></button>
       <button class="side" data-act="go" data-arg="workout"><span class="knob">${icon('sliders', 24)}</span>Workout</button>
     </div>
   </div>`;
@@ -887,7 +882,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '14';   // keep in step with the ?v= numbers
+const VERSION = '15';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
