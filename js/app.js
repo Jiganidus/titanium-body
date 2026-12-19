@@ -1,8 +1,8 @@
-import * as db from './db.js?v=12';
-import { icon, ICON_CHOICES } from './icons.js?v=12';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=12';
-import { Player } from './player.js?v=12';
-import * as voice from './voice.js?v=12';
+import * as db from './db.js?v=13';
+import { icon, ICON_CHOICES } from './icons.js?v=13';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=13';
+import { Player } from './player.js?v=13';
+import * as voice from './voice.js?v=13';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=12').then(r => r.json()), fetch('data/starter.json?v=12').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=13').then(r => r.json()), fetch('data/starter.json?v=13').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -833,10 +833,10 @@ function renderSettings() {
       ${toggleRow('beeps', 'Sound effects and count-in beeps', vs.beeps)}
       ${toggleRow('nextUp', 'Say “Next up …” before each step changes', vs.nextUp !== false)}
       <div class="field mt"><label>Count-in beeps at the end of each step</label><div class="seg"><button data-act="st-count" data-arg="5" class="${+vs.countIn !== 3 ? 'on' : ''}">From 5</button><button data-act="st-count" data-arg="3" class="${+vs.countIn === 3 ? 'on' : ''}">From 3</button></div></div>
-      <div class="field mt"><label>Reading voice (your phone's built-in voices)</label><select id="st-voice"><option value="">Phone default</option>${vlist.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === vs.voice || v.name === vs.voice ? 'selected' : ''}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? '' : ' (online)'}</option>`).join('')}</select>
+      <div class="field mt"><label>Reading voice (your phone's built-in voices)</label><select id="st-voice"><option value="">Automatic (most natural voice${vlist[0] ? `: ${esc(vlist[0].name)}` : ''})</option>${vlist.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === vs.voice || v.name === vs.voice ? 'selected' : ''}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? '' : ' (online)'}</option>`).join('')}</select>
       <div class="tiny muted" style="margin-top:5px">${vlist.length} English voice${vlist.length === 1 ? '' : 's'} on this phone. Picking one plays a sample.</div></div>
       <div class="field"><label>Speed · <span id="st-rate-v">${(+vs.rate).toFixed(1)}×</span></label><input id="st-rate" type="range" min="0.6" max="1.6" step="0.1" value="${vs.rate}" style="padding:0"></div>
-      <p class="tiny muted" style="margin:6px 2px 0">iPhone: for nicer voices, open the Settings app → Accessibility → Spoken Content → Voices → English, download an “Enhanced” or “Premium” voice, then reopen this app and pick it here. Samsung: open the Settings app → General management → Text-to-speech to change the engine and voice.</p>
+      <p class="tiny muted" style="margin:6px 2px 0">iPhone: for nicer voices, open the Settings app → Accessibility → Spoken Content → Voices → English, download an “Enhanced” or “Premium” voice, then reopen this app and pick it here. Samsung: Omma's Voice sounds better because it runs in Samsung Internet, which uses Samsung's own voices. Open this app's link in Samsung Internet, tap the menu (three lines, bottom right) → Add page to → Home screen, and use that icon.</p>
       <button class="btn block mt" data-act="st-test">${icon('speaker', 18)} Test voice</button></div>
     <div class="card mt"><div class="card-h">Install on your phone</div>
       <p class="small" style="margin:0"><b>iPhone:</b> open this page in Safari → tap the Share button → <b>Add to Home Screen</b>.<br><b>Android:</b> open in Chrome → tap ⋮ → <b>Install app</b> (or Add to Home screen).</p>

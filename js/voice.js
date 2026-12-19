@@ -82,10 +82,28 @@ export function sfx(id, once = false) {
 /** Count-in tick: n seconds left (higher pitch on the last one). */
 export function tick(n) { if (settings.beeps && ctx) try { tone(n === 1 ? 1175 : 740, 0, 0.11, 0.22); } catch { } }
 
+/** How natural a voice is likely to sound (same scoring as Omma's Voice): neural / enhanced / Google / online voices first, Australian English preferred. */
+export function voiceScore(v) {
+  const n = v.name || '', lang = (v.lang || '').replace('_', '-').toLowerCase();
+  let s = 0;
+  if (/neural|natural|premium|enhanced|wavenet|online|siri/i.test(n)) s += 4;
+  if (/google|samsung/i.test(n)) s += 2;
+  if (v.localService === false) s += 2;
+  if (lang === 'en-au') s += 1.5; else if (lang === 'en-gb' || lang === 'en-us') s += 0.5;
+  if (/compact|espeak|robot|novelty|bad news|bells|bubbles|cellos|zarvox|whisper|trinoids|organ|jester|albert|bahh|boing|wobble|superstar|good news/i.test(n)) s -= 6;
+  if (v.default) s += 0.25;
+  return s;
+}
+/** English voices, most natural first. */
 export function voices() {
   if (!('speechSynthesis' in window)) return [];
   return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang))
-    .sort((a, b) => (b.localService - a.localService) || a.name.localeCompare(b.name));
+    .sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+}
+/** The voice to use: the one picked in Settings, else the most natural English voice on the phone. */
+function chosenVoice() {
+  const all = speechSynthesis.getVoices();
+  return all.find(x => x.voiceURI === settings.voice) || all.find(x => x.name === settings.voice) || voices()[0] || null;
 }
 
 export function speak(text) {
@@ -93,9 +111,9 @@ export function speak(text) {
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    const all = speechSynthesis.getVoices();
-    const v = all.find(x => x.voiceURI === settings.voice) || all.find(x => x.name === settings.voice);
+    const v = chosenVoice();
     if (v) { u.voice = v; u.lang = v.lang; }   // iOS and Android ignore the voice unless lang matches too
+    else u.lang = 'en-AU';
     u.rate = +settings.rate || 1;
     speechSynthesis.speak(u);
   } catch { }
