@@ -1,8 +1,8 @@
-import * as db from './db.js?v=16';
-import { icon, ICON_CHOICES } from './icons.js?v=16';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=16';
-import { Player } from './player.js?v=16';
-import * as voice from './voice.js?v=16';
+import * as db from './db.js?v=17';
+import { icon, ICON_CHOICES } from './icons.js?v=17';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=17';
+import { Player } from './player.js?v=17';
+import * as voice from './voice.js?v=17';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=16').then(r => r.json()), fetch('data/starter.json?v=16').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=17').then(r => r.json()), fetch('data/starter.json?v=17').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -130,7 +130,10 @@ async function importStarterBuild(key) {
 }
 
 // ================================================================ render
+const SKINS = ['Silver', 'Brushed silver', 'Brushed titanium', 'Satin titanium', 'Polished titanium', 'Mirror titanium'];
+function applySkin() { document.documentElement.dataset.skin = S.profile ? formFor(myDone().length).index : 0; }
 function render() {
+  applySkin();
   if (!db.me() || !S.profile) return renderOnboarding();
   const r = S.route.split('/')[0];
   const fn = { home: renderHome, workout: renderWorkout, stats: renderStats, groups: renderGroups, prefs: renderSettings, browse: renderBrowse, summary: renderSummary, member: renderMember, done: renderCompletion }[r] || renderHome;
@@ -170,7 +173,7 @@ function renderHome() {
     <div class="avatar-stage">${avatarInner(S.profile.sex, count, 'Your avatar')}</div>
     <div class="who">
       <div class="name">${esc(S.profile.name)}</div>
-      <div class="muted">${S.profile.sex === 'f' ? 'Female' : 'Male'} · Level ${count}</div>
+      <div class="muted">${S.profile.sex === 'f' ? 'Female' : 'Male'} · Level ${count} · ${SKINS[f.index]}</div>
       <div class="badge-o mt">${icon('flame', 18)} ${myStreak()}-day streak</div>
     </div>
     <div class="pickboxes">
@@ -882,7 +885,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '16';   // keep in step with the ?v= numbers
+const VERSION = '17';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
@@ -963,7 +966,7 @@ async function finishWorkout(p) {
     <div class="brand">TITANIUM BODY<span class="dot">.</span></div>
     <div class="big mt2">${counted && !err ? 'DONE!' : 'FINISHED'}</div>
     <p class="muted">${esc(run.recipe.name)} · ${fmt(run.total)}</p>
-    ${fAfter > fBefore ? `<div class="card mt"><b class="orange">New form unlocked!</b><div class="avatar-stage" style="max-width:220px">${avatarInner(S.profile.sex, after)}</div></div>` : ''}
+    ${fAfter > fBefore ? `<div class="card mt"><b class="orange">New form unlocked!</b><div class="small muted">Your buttons are now ${SKINS[fAfter]}.</div><div class="avatar-stage" style="max-width:220px">${avatarInner(S.profile.sex, after)}</div></div>` : ''}
     ${counted && !err ? `<div class="badge-o mt2">${icon('flame', 18)} ${myStreak()}-day streak</div><p class="muted">Level ${after}${formFor(after).toGo ? ` · next form in ${formFor(after).toGo}` : ''}</p>`
       : err ? `<p class="orange">Couldn't save this workout (${esc(err)}). Check your connection and tap Save again.</p><button class="btn primary" data-act="p-retry">Save again</button>`
       : '<p class="orange">An exercise was skipped, so today doesn\'t count. Run it again to keep your streak.</p>'}

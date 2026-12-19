@@ -1,5 +1,5 @@
 // Network first, falling back to cache, so updates arrive quickly but the app still opens offline.
-const C = 'tb-v16';
+const C = 'tb-v17';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => /^tb-v\d+$/.test(k) && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
