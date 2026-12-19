@@ -107,7 +107,7 @@ h1 { font-size: 28px; } h2 { font-size: 22px; } h3 { font-size: 16px; }
   box-shadow: 0 0 0 6px #2b2f35, 0 0 0 9px var(--orange), 0 0 30px 6px rgba(var(--acc-rgb), 0.53), inset 0 -6px 12px #0007; }
 .start .in { display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: var(--head); font-size: 24px; font-weight: 700;
   letter-spacing: .06em; color: #fff; text-shadow: 0 1px 2px #0009, 0 0 12px var(--orange); }
-.start .in .ic { color: #eef1f3; filter: drop-shadow(0 1px 1px #0008); }
+.start .in .ic { color: #15171a; filter: drop-shadow(0 1px 0 #fff8); }
 .start:active { transform: scale(.97); }
 .done-today { text-align: center; color: var(--orange2); font-size: 13px; margin-top: 8px; }
 
@@ -265,13 +265,16 @@ h1 { font-size: 28px; } h2 { font-size: 22px; } h3 { font-size: 16px; }
 input.reps { width: 64px; flex: none; text-align: center; padding: 8px 6px; }
 .reps-ro { min-width: 40px; text-align: right; }
 
-/* home: header, and the Build / Workout boxes under the streak */
+/* home: header, and the Build / Workout boxes under the streak (brushed-metal, like the round buttons) */
 .home-head { display: grid; grid-template-columns: 42px 1fr 42px; align-items: center; margin-bottom: 2px; }
 .home-head .brand { margin: 0; }
-.pickboxes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 380px; margin: 14px auto 0; }
-.pickbox { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; align-items: center; gap: 6px 4px; height: 76px; min-width: 0;
-  padding: 9px 10px 9px 11px; border-radius: 12px; background: #1d2025; border: 1px solid var(--line2); text-align: left; color: inherit; }
-.pickbox .tag { justify-self: start; }
-.pickbox .ellipsis { grid-column: 1 / -1; grid-row: 2; align-self: start; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  font-weight: 600; font-size: 14px; line-height: 1.25; text-overflow: ellipsis; }
-.pickbox svg { grid-column: 2; grid-row: 1; opacity: .6; }
+.pickboxes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 380px; margin: 16px auto 0; }
+.pickbox { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 78px; min-width: 0;
+  padding: 8px 24px; border-radius: 22px; text-align: center; color: #23272c;
+  background: radial-gradient(ellipse 90% 120% at 50% 25%, #f3f5f6, #b5bbc2 62%, #7d838b);
+  box-shadow: inset 0 -3px 6px #0005, inset 0 1px 0 #fff9, 0 5px 14px #000a; }
+.pickbox:active { transform: scale(.98); }
+.pickbox .tag.steel { background: #2b2f35; color: #e9ecef; }
+.pickbox .ellipsis { white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  font-weight: 700; font-size: 14px; line-height: 1.2; text-overflow: ellipsis; max-width: 100%; }
+.pickbox svg { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); opacity: .55; }
