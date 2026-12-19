@@ -1,8 +1,8 @@
-import * as db from './db.js?v=13';
-import { icon, ICON_CHOICES } from './icons.js?v=13';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=13';
-import { Player } from './player.js?v=13';
-import * as voice from './voice.js?v=13';
+import * as db from './db.js?v=14';
+import { icon, ICON_CHOICES } from './icons.js?v=14';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=14';
+import { Player } from './player.js?v=14';
+import * as voice from './voice.js?v=14';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=13').then(r => r.json()), fetch('data/starter.json?v=13').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=14').then(r => r.json()), fetch('data/starter.json?v=14').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -104,6 +104,8 @@ async function loadMine() {
   const profs = await db.getProfiles(peerIds);
   S.peers = new Map(profs.map(p => [p.id, p]));
   voice.setVoiceSettings(S.profile?.settings?.voice);
+  const nvId = voice.voiceSettings().natural;   // warm up the natural voice quietly if it's already on the phone
+  if (nvId && voice.naturalSupported()) setTimeout(() => voice.naturalDownloaded(nvId).then(d => d && voice.loadNatural(nvId, VERSION).catch(() => { })), 2500);
   if (S.profile?.settings?.accent) applyAccent(S.profile.settings.accent);
 }
 
@@ -817,6 +819,23 @@ function renderGroups() {
 }
 
 // ---------------------------------------------------------------- settings
+let offNatural = null;
+async function drawNaturalStatus() {
+  const el = document.getElementById('nv-status'); if (!el) return;
+  const id = voice.voiceSettings().natural;
+  if (!id) { el.innerHTML = '<p class="tiny muted" style="margin:0">Pick a natural voice above for a much more human-sounding coach.</p>'; return; }
+  if (!voice.naturalSupported()) { el.innerHTML = '<p class="tiny orange" style="margin:0">This browser can\'t run the natural voice, so the phone\'s voice is used.</p>'; return; }
+  const st = voice.naturalState();
+  if (st.id === id && st.state === 'loading') {
+    const pct = Math.round(st.progress * 100);
+    el.innerHTML = `<div class="bar"><i style="width:${pct}%"></i></div><p class="tiny muted" style="margin:4px 0 0">${pct < 100 ? `Downloading the voice… ${pct}%` : 'Starting the voice…'} Keep this screen open.</p>`; return;
+  }
+  if (st.id === id && st.state === 'ready') { el.innerHTML = `<div class="row between"><span class="small">${icon('check', 16)} Ready on this phone</span><button class="btn" data-act="st-nv-test">${icon('speaker', 16)} Hear it</button></div>`; return; }
+  if (st.id === id && st.state === 'failed') { el.innerHTML = `<p class="tiny orange" style="margin:0 0 6px">Couldn't get the voice (${esc(st.error)}).</p><button class="btn block" data-act="st-nv-get">Try again</button>`; return; }
+  const have = await voice.naturalDownloaded(id);
+  el.innerHTML = have ? `<button class="btn block" data-act="st-nv-get">${icon('speaker', 16)} Start the voice</button>`
+    : `<button class="btn primary block" data-act="st-nv-get">Download this voice (about 65 MB, once)</button>`;
+}
 function renderSettings() {
   const vs = voice.voiceSettings(), vlist = voice.voices();
   $app.innerHTML = `<div class="screen">${topbar('Settings')}
@@ -833,10 +852,12 @@ function renderSettings() {
       ${toggleRow('beeps', 'Sound effects and count-in beeps', vs.beeps)}
       ${toggleRow('nextUp', 'Say “Next up …” before each step changes', vs.nextUp !== false)}
       <div class="field mt"><label>Count-in beeps at the end of each step</label><div class="seg"><button data-act="st-count" data-arg="5" class="${+vs.countIn !== 3 ? 'on' : ''}">From 5</button><button data-act="st-count" data-arg="3" class="${+vs.countIn === 3 ? 'on' : ''}">From 3</button></div></div>
-      <div class="field mt"><label>Reading voice (your phone's built-in voices)</label><select id="st-voice"><option value="">Automatic (most natural voice${vlist[0] ? `: ${esc(vlist[0].name)}` : ''})</option>${vlist.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === vs.voice || v.name === vs.voice ? 'selected' : ''}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? '' : ' (online)'}</option>`).join('')}</select>
+      <div class="field mt"><label>Coach's voice</label><select id="st-natural"><option value="">Phone's built-in voice</option>${voice.NATURAL_VOICES.map(v => `<option value="${v.id}" ${vs.natural === v.id ? 'selected' : ''}>${esc(v.name)} (natural)</option>`).join('')}</select>
+        <div id="nv-status" class="mt"></div></div>
+      <div class="field mt"><label>${vs.natural ? 'Backup voice (used if the natural voice is not ready)' : "Reading voice (your phone's built-in voices)"}</label><select id="st-voice"><option value="">Automatic (most natural voice${vlist[0] ? `: ${esc(vlist[0].name)}` : ''})</option>${vlist.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === vs.voice || v.name === vs.voice ? 'selected' : ''}>${esc(v.name)} · ${esc(v.lang)}${v.localService ? '' : ' (online)'}</option>`).join('')}</select>
       <div class="tiny muted" style="margin-top:5px">${vlist.length} English voice${vlist.length === 1 ? '' : 's'} on this phone. Picking one plays a sample.</div></div>
       <div class="field"><label>Speed · <span id="st-rate-v">${(+vs.rate).toFixed(1)}×</span></label><input id="st-rate" type="range" min="0.6" max="1.6" step="0.1" value="${vs.rate}" style="padding:0"></div>
-      <p class="tiny muted" style="margin:6px 2px 0">iPhone: for nicer voices, open the Settings app → Accessibility → Spoken Content → Voices → English, download an “Enhanced” or “Premium” voice, then reopen this app and pick it here. Samsung: Omma's Voice sounds better because it runs in Samsung Internet, which uses Samsung's own voices. Open this app's link in Samsung Internet, tap the menu (three lines, bottom right) → Add page to → Home screen, and use that icon.</p>
+      <p class="tiny muted" style="margin:6px 2px 0">The natural voices are free, open-source voices that run on your phone. Each one downloads once (about 65 MB, best on Wi-Fi) and then works offline, in any browser.</p>
       <button class="btn block mt" data-act="st-test">${icon('speaker', 18)} Test voice</button></div>
     <div class="card mt"><div class="card-h">Install on your phone</div>
       <p class="small" style="margin:0"><b>iPhone:</b> open this page in Safari → tap the Share button → <b>Add to Home Screen</b>.<br><b>Android:</b> open in Chrome → tap ⋮ → <b>Install app</b> (or Add to Home screen).</p>
@@ -847,6 +868,13 @@ function renderSettings() {
     <p class="tiny dim" style="text-align:center;margin-top:18px">Titanium Body · exercise photos from free-exercise-db (public domain)</p>
   </div>`;
   document.getElementById('st-rate').addEventListener('input', e => { document.getElementById('st-rate-v').textContent = (+e.target.value).toFixed(1) + '×'; saveVoice({ rate: +e.target.value }); });
+  drawNaturalStatus();
+  offNatural?.(); offNatural = voice.onNaturalChange(() => drawNaturalStatus());
+  document.getElementById('st-natural').addEventListener('change', async e => {
+    const id = e.target.value; saveVoice({ natural: id });
+    if (id && await voice.naturalDownloaded(id)) voice.loadNatural(id, VERSION).catch(() => { });
+    renderSettings();
+  });
   document.getElementById('st-voice').addEventListener('change', e => { saveVoice({ voice: e.target.value }); voice.unlockAudio(); setTimeout(() => voice.speak('Pull-ups. Next up, dips.'), 150); });
 }
 function toggleRow(key, label, on) { return `<button class="item" style="width:100%" data-act="st-toggle" data-arg="${key}"><span class="grow" style="text-align:left">${label}</span><span class="chip ${on ? 'on' : ''}">${on ? 'On' : 'Off'}</span></button>`; }
@@ -859,7 +887,8 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-function startWorkout(r = todaysRecipe()) {
+const VERSION = '14';   // keep in step with the ?v= numbers
+async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
   if (!steps.length) { toast('This workout has no exercises yet.'); S.draft = clone(r); return go('workout'); }
@@ -870,8 +899,20 @@ function startWorkout(r = todaysRecipe()) {
   document.body.appendChild(el);
   el.addEventListener('click', handleClick);
   P = new Player(steps, { onUpdate: drawPlayer, onFinish: finishWorkout, nameOf: stepName, speechOf: s => s.cmd_start || defaultSpeech(s) });
+  const vs = voice.voiceSettings();
+  if (vs.tts && vs.natural && voice.naturalSupported()) {
+    // natural voice: make the first lines before the countdown, the rest in the background while you train
+    el.innerHTML = `<div class="inner" style="justify-content:center;text-align:center"><div class="countdown" style="font-size:40px">${icon('speaker', 54)}</div><p class="muted">Getting your coach's voice ready…</p><button class="btn mt" data-act="p-novoice">Start without it</button></div>`;
+    const p = P, all = p.lines();
+    const ready = voice.loadNatural(vs.natural, VERSION).then(() => voice.prepareLines(all.slice(0, 8)));
+    await Promise.race([ready.catch(() => { }), new Promise(r => setTimeout(r, 15000)), new Promise(r => { voiceSkip = r; })]);
+    voiceSkip = null;
+    if (P !== p) return;   // closed meanwhile
+    voice.prepareLines(all);
+  }
   P.start();
 }
+let voiceSkip = null;
 let lastKey = '', flip = 0, flipT = 0;
 function drawPlayer(p) {
   const el = document.getElementById('player'); if (!el) return;
@@ -1162,6 +1203,9 @@ const A = {
   async 'p-quit'() { if (await confirmBox('Quit this workout? It won\'t count.', 'Quit', true)) closePlayer(); },
   async 'p-retry'() { await finishWorkout(P || { skippedExercise: false }); },
   'p-close'() { closePlayer(); },
+  'p-novoice'() { voiceSkip?.(); },
+  'st-nv-get'() { voice.unlockAudio(); voice.loadNatural(voice.voiceSettings().natural, VERSION).then(() => voice.speak("Hi, I'm your coach. Let's get to work.")).catch(() => { }); drawNaturalStatus(); },
+  'st-nv-test'() { voice.unlockAudio(); voice.speak('Next up, push-ups. Thirty seconds. Keep your body in one straight line.'); },
   'p-detail'(id) { closePlayer(); A['open-comp'](id); },
   'open-comp'(id) { S.compBack = S.route === 'done' ? (S.compBack || 'stats') : (S.route || 'stats'); S.comp = id; S.route = 'done'; location.hash = 'done'; renderCompletion(); window.scrollTo(0, 0); },
   'comp-back'() { go(S.compBack || 'stats'); },

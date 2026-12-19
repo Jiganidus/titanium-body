@@ -4,7 +4,7 @@
 //   {type:'say', id, text}                  -> 'audio' {id, pcm: Float32Array, sampleRate}  or 'error' {id, message}
 // Model files are kept in the Cache Storage ('tb-voice-models') so they download once.
 /* global ort, createPiperPhonemize */
-const V = self.location.search.slice(1) || '1';
+const V = 'p1';   // vendor files never change; a fixed tag keeps them cached across app updates
 importScripts(`../vendor/ort/ort.wasm.min.js?${V}`, `../vendor/piper/piper_phonemize.js?${V}`);
 ort.env.wasm.wasmPaths = new URL('../vendor/ort/', self.location).href;
 ort.env.wasm.numThreads = 1;   // GitHub Pages can't enable cross-origin isolation, so no threads

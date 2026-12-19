@@ -1,13 +1,14 @@
 // Voice, beeps and recordings.
 let ctx = null;
-let settings = { tts: true, beeps: true, recorded: true, voice: '', rate: 1, countIn: 5, nextUp: true };
+let settings = { tts: true, beeps: true, recorded: true, voice: '', rate: 1, countIn: 5, nextUp: true, natural: '' };
 export function setVoiceSettings(s) { settings = { ...settings, ...(s || {}) }; }
 export function voiceSettings() { return settings; }
 
+function audioCtx() { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); return ctx; }
 /** Call from a tap (START) so iOS lets us make sound later. */
 export function unlockAudio() {
   try {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx();
     if (ctx.state === 'suspended') ctx.resume();
     const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0.0001;
     o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.02);
@@ -107,7 +108,12 @@ function chosenVoice() {
 }
 
 export function speak(text) {
-  if (!settings.tts || !text || !('speechSynthesis' in window)) return;
+  if (!settings.tts || !text) return;
+  if (naturalOn()) return speakNatural(text);
+  phoneSpeak(text);
+}
+function phoneSpeak(text) {
+  if (!('speechSynthesis' in window)) return;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -118,7 +124,7 @@ export function speak(text) {
     speechSynthesis.speak(u);
   } catch { }
 }
-export function stopSpeaking() { try { speechSynthesis.cancel(); } catch { } }
+export function stopSpeaking() { try { speechSynthesis.cancel(); } catch { } stopNatural(); }
 
 const clips = new Map();
 export function preloadClip(url) {
@@ -153,4 +159,82 @@ export async function startRecording() {
       rec.stop();
     }),
   };
+}
+
+// ---------------------------------------------------------------- natural voice (Piper, runs on the phone)
+const HF = 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/';
+export const NATURAL_VOICES = [
+  { id: 'jenny', name: 'Jenny · British, female', path: 'en/en_GB/jenny_dioco/medium/en_GB-jenny_dioco-medium' },
+  { id: 'alan', name: 'Alan · British, male', path: 'en/en_GB/alan/medium/en_GB-alan-medium' },
+  { id: 'amy', name: 'Amy · American, female', path: 'en/en_US/amy/medium/en_US-amy-medium' },
+  { id: 'ryan', name: 'Ryan · American, male', path: 'en/en_US/ryan/medium/en_US-ryan-medium' },
+];
+const nv = id => NATURAL_VOICES.find(v => v.id === id);
+const nat = { worker: null, id: '', state: 'off', progress: 0, error: '', ready: null, seq: 0, pending: new Map(), lines: new Map(), current: null, listeners: new Set() };
+export function naturalState() { return { id: nat.id, state: nat.state, progress: nat.progress, error: nat.error }; }
+export function onNaturalChange(fn) { nat.listeners.add(fn); return () => nat.listeners.delete(fn); }
+const notify = () => nat.listeners.forEach(fn => { try { fn(naturalState()); } catch { } });
+function naturalOn() { return !!settings.natural && nat.state === 'ready' && nat.id === settings.natural; }
+export function naturalSupported() { return typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined' && 'caches' in self; }
+/** True if this voice's model is already saved on the phone. */
+export async function naturalDownloaded(id) {
+  try { return !!(await (await caches.open('tb-voice-models')).match(HF + nv(id).path + '.onnx')); } catch { return false; }
+}
+/** Download (first time) and start a natural voice. Resolves when it can speak. */
+export function loadNatural(id, version = '1') {
+  if (nat.id === id && nat.ready) return nat.ready;
+  if (nat.worker) { nat.worker.terminate(); nat.pending.forEach(p => p.reject(new Error('voice changed'))); nat.pending.clear(); }
+  nat.lines.clear(); nat.id = id; nat.state = 'loading'; nat.progress = 0; nat.error = ''; notify();
+  const w = nat.worker = new Worker(`js/tts-worker.js?${version}`);
+  nat.ready = new Promise((resolve, reject) => {
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.type === 'progress') { nat.progress = m.total ? m.loaded / m.total : 0; notify(); }
+      else if (m.type === 'ready') { nat.state = 'ready'; nat.progress = 1; notify(); resolve(); }
+      else if (m.type === 'failed') { nat.state = 'failed'; nat.error = m.message; nat.ready = null; notify(); reject(new Error(m.message)); }
+      else if (m.type === 'audio' || m.type === 'error') {
+        const p = nat.pending.get(m.id); if (!p) return; nat.pending.delete(m.id);
+        if (m.type === 'error') return p.reject(new Error(m.message));
+        const c = audioCtx(), buf = c.createBuffer(1, m.pcm.length, m.sampleRate); buf.copyToChannel(m.pcm, 0);
+        p.resolve(buf);
+      }
+    };
+    w.onerror = e => { nat.state = 'failed'; nat.error = e.message || 'could not start'; nat.ready = null; notify(); reject(new Error(nat.error)); };
+  });
+  w.postMessage({ type: 'load', voice: { model: HF + nv(id).path + '.onnx', config: HF + nv(id).path + '.onnx.json' } });
+  return nat.ready;
+}
+/** The spoken audio for a line: made once, then reused. */
+function line(text) {
+  const key = text.trim();
+  if (!nat.lines.has(key)) {
+    const pr = new Promise((resolve, reject) => {
+      const id = ++nat.seq; nat.pending.set(id, { resolve, reject });
+      nat.worker.postMessage({ type: 'say', id, text: key });
+    });
+    pr.catch(() => nat.lines.delete(key));
+    nat.lines.set(key, pr);
+  }
+  return nat.lines.get(key);
+}
+/** Make these lines ahead of time (in order). Resolves when all are done or failed. */
+export function prepareLines(texts) {
+  if (!naturalOn()) return Promise.resolve();
+  return Promise.allSettled([...new Set(texts.filter(Boolean).map(t => t.trim()))].map(line));
+}
+function stopNatural() { try { nat.current?.stop(); } catch { } nat.current = null; }
+function playBuffer(buf) {
+  stopNatural();
+  const c = audioCtx(); if (c.state === 'suspended') c.resume();
+  const src = c.createBufferSource(); src.buffer = buf; src.playbackRate.value = +settings.rate || 1;
+  src.connect(c.destination); src.start(); nat.current = src;
+  src.onended = () => { if (nat.current === src) nat.current = null; };
+}
+/** Speak with the natural voice; if the line isn't ready within a moment, use the phone's voice so cues stay on time. */
+function speakNatural(text) {
+  try { speechSynthesis.cancel(); } catch { }
+  let done = false;
+  const late = setTimeout(() => { done = true; phoneSpeak(text); }, 1200);
+  line(text).then(buf => { if (done) return; done = true; clearTimeout(late); playBuffer(buf); })
+    .catch(() => { if (!done) { done = true; clearTimeout(late); phoneSpeak(text); } });
 }

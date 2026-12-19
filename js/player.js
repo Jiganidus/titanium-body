@@ -1,5 +1,5 @@
 // Interval player engine: timing, cues and wake lock. The UI subscribes with onUpdate.
-import { say, speak, beep, tick, sfx, stopBreathing, preloadClip, stopSpeaking, voiceSettings, DEFAULT_SFX } from './voice.js?v=13';
+import { say, speak, beep, tick, sfx, stopBreathing, preloadClip, stopSpeaking, voiceSettings, DEFAULT_SFX } from './voice.js?v=14';
 
 export const NEXT_UP_AT = 9;   // seconds left when "Next up …" is spoken (steps of 14 s or more)
 
@@ -13,6 +13,21 @@ export class Player {
     this.stepStart = 0; this.pausedAt = 0; this.skippedExercise = false;
     this.cued = new Set(); this.count = 3; this.timer = null; this.wake = null; this.delayed = null;
     steps.forEach(s => { preloadClip(s.audio_start); preloadClip(s.audio_end); });
+  }
+
+  /** Every line this workout can say, roughly in the order it says them (so a natural voice can make them ahead). */
+  lines() {
+    const out = ['3', '2', '1', 'Go!'];
+    this.steps.forEach((s, i) => {
+      const next = this.steps[i + 1];
+      let text = s.cmd_start || (s.t === 'rest' ? 'Rest.' : this.speechOf(s));
+      if (s.secs < 14 && next && s.t === 'rest') text += ' ' + (next.t === 'rest' ? 'Rest is next.' : `Next up, ${this.nameOf(next)}.`);
+      if (!s.audio_start) out.push(text);
+      if (s.secs >= 14) out.push(next ? (next.t === 'rest' ? 'Rest is next.' : `Next up, ${this.nameOf(next)}.`) : 'Last one. Finish strong!');
+      if (s.cmd_end && !s.audio_end) out.push(s.cmd_end);
+    });
+    out.push('Workout complete. Great job!', 'Paused', 'Resume');
+    return out;
   }
 
   // ---------------------------------------------------------- lifecycle
