@@ -303,3 +303,17 @@ input.reps { width: 64px; flex: none; text-align: center; padding: 8px 6px; }
 :is(.knob, .pickbox) { position: relative; }
 @keyframes skinShine { 0%, 55% { background-position: 150% 0; } 100% { background-position: -60% 0; } }
 @media (prefers-reduced-motion: reduce) { :root[data-skin] :is(.knob, .start, .pickbox)::after { animation: none; } }
+
+/* workout editor: + between steps, and drag to reorder */
+.sw { position: relative; transition: transform .15s ease; }
+.sw .step { margin-top: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#steps > .sw:first-child { margin-top: 8px; }
+.ins { display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; padding: 0 10px; color: var(--mid); }
+.ins i { flex: 1; height: 1px; background: var(--line2); }
+.ins span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line2); background: #1d2025; }
+.ins:active span { background: var(--orange); color: #fff; border-color: var(--orange); }
+.step .grip { display: grid; place-items: center; width: 26px; height: 36px; opacity: .5; touch-action: none; cursor: grab; flex: none; }
+#steps.dragging .sw { transition: transform .15s ease; }
+#steps.dragging .sw.lifted { transition: none; z-index: 5; }
+#steps.dragging .sw.lifted .step { box-shadow: 0 10px 26px #000c, 0 0 0 2px var(--orange); transform: scale(1.02); }
+#steps.dragging .ins { visibility: hidden; }

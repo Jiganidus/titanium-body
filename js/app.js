@@ -1,8 +1,8 @@
-import * as db from './db.js?v=17';
-import { icon, ICON_CHOICES } from './icons.js?v=17';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=17';
-import { Player } from './player.js?v=17';
-import * as voice from './voice.js?v=17';
+import * as db from './db.js?v=18';
+import { icon, ICON_CHOICES } from './icons.js?v=18';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=18';
+import { Player } from './player.js?v=18';
+import * as voice from './voice.js?v=18';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=17').then(r => r.json()), fetch('data/starter.json?v=17').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=18').then(r => r.json()), fetch('data/starter.json?v=18').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -285,8 +285,9 @@ function renderWorkout() {
         ${cueBlock('u', 'start', { ...u, t: 'ex' })}
         ${cueBlock('u', 'end', { ...u, t: 'ex' })}
       </div>` : `
-      <div>${d.steps.map((s, i) => stepRow(s, i)).join('') || '<div class="empty card mt">No exercises yet. Add one to begin.</div>'}</div>
-      <div class="row mt"><button class="btn ghost-o grow" data-act="add-ex">${icon('plus', 18)} Add exercise</button><button class="btn grow" data-act="add-rest">${icon('plus', 18)} Add rest</button></div>`}
+      <div id="steps">${d.steps.map((s, i) => `<div class="sw" data-i="${i}">${stepRow(s, i)}${i < d.steps.length - 1 ? `<button class="ins" data-act="ins" data-arg="${i + 1}" aria-label="Add a step here"><i></i><span>${icon('plus', 14)}</span><i></i></button>` : ''}</div>`).join('') || '<div class="empty card mt">No exercises yet. Add one to begin.</div>'}</div>
+      ${d.steps.length > 1 ? '<p class="tiny dim" style="margin:6px 2px 0">Hold a step to drag it. Tap + between steps to add one there.</p>' : ''}
+      <div class="row mt"><button class="btn ghost-o grow" data-act="add-ex" data-arg="end">${icon('plus', 18)} Add exercise</button><button class="btn grow" data-act="add-rest" data-arg="end">${icon('plus', 18)} Add rest</button></div>`}
     <div class="item mt" style="border-top:1px solid var(--line)"><span class="grow"><b>Loop</b><br><span class="small muted">Repeat the whole workout</span></span><b style="margin-right:8px">×${d.loops}</b>
       <span class="stepper"><button data-act="loop" data-arg="-1">${icon('minus', 18)}</button><button data-act="loop" data-arg="1">${icon('plus', 18)}</button></span></div>
     <button class="item" style="width:100%;border-top:1px solid var(--line)" data-act="voice-sheet">${icon('mic', 20)}<span class="grow" style="text-align:left"><b>Voice commands</b></span><span class="muted small">Record your own</span>${icon('chev', 18)}</button>
@@ -299,6 +300,7 @@ function renderWorkout() {
     ${b && d.id && !b.recipe_ids.includes(d.id) ? `<button class="btn block mt" data-act="w-addbuild">${icon('plus', 18)} Add to ${esc(b.name)}</button>` : ''}
   </div>`;
   bindWorkoutInputs();
+  enableStepDrag();
 }
 function thumb(exId) {
   const im = exImgs(exId)[0];
@@ -306,9 +308,76 @@ function thumb(exId) {
 }
 function stepRow(s, i) {
   if (s.t === 'rest') return `<div class="step rest"><span class="num">${i + 1}</span><button class="grow row" data-act="step" data-arg="${i}">${icon('rest', 22)}<span>Rest · ${fmt(s.secs)}</span></button>
-    <span class="mv"><button data-act="mv" data-arg="${i}:-1">${icon('up', 16)}</button><button data-act="mv" data-arg="${i}:1">${icon('down', 16)}</button></span></div>`;
+    <span class="grip" aria-label="Drag to move">${GRIP}</span></div>`;
   return `<div class="step ex"><span class="num">${i + 1}</span>${thumb(s.ex)}<button class="grow" data-act="step" data-arg="${i}"><b class="ellipsis" style="display:block">${esc(stepName(s))}</b><span class="small muted">${fmt(s.secs)}${s.cmd_start ? ` · “${esc(s.cmd_start.slice(0, 26))}${s.cmd_start.length > 26 ? '…' : ''}”` : ''}${s.audio_start ? ' · ' + icon('mic', 13) : ''}</span></button>
-    <span class="mv"><button data-act="mv" data-arg="${i}:-1">${icon('up', 16)}</button><button data-act="mv" data-arg="${i}:1">${icon('down', 16)}</button></span></div>`;
+    <span class="grip" aria-label="Drag to move">${GRIP}</span></div>`;
+}
+const GRIP = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><g fill="currentColor"><circle cx="6.5" cy="4" r="1.5"/><circle cx="11.5" cy="4" r="1.5"/><circle cx="6.5" cy="9" r="1.5"/><circle cx="11.5" cy="9" r="1.5"/><circle cx="6.5" cy="14" r="1.5"/><circle cx="11.5" cy="14" r="1.5"/></g></svg>';
+
+let dragOff = null;
+// ---- drag to reorder: hold a step (or grab the dots straight away), move it, let go
+function enableStepDrag() {
+  const list = document.getElementById('steps');
+  if (!list || S.draft.steps.length < 2) return;
+  let timer = null, drag = null, start = null, blockClick = false;
+  const wraps = () => [...list.querySelectorAll('.sw')];
+  function cancelWait() { clearTimeout(timer); timer = null; }
+  function begin(sw, y) {
+    const all = wraps(), from = all.indexOf(sw);
+    drag = { sw, from, to: from, y0: y, all, h: sw.getBoundingClientRect().height,
+      mids: all.map(w => { const r = w.getBoundingClientRect(); return r.top + r.height / 2; }) };
+    list.classList.add('dragging'); sw.classList.add('lifted');
+    navigator.vibrate?.(15);
+  }
+  function move(y) {
+    if (!drag) return;
+    const dy = y - drag.y0, { all, from, h, mids } = drag;
+    drag.sw.style.transform = `translateY(${dy}px)`;
+    const centre = mids[from] + dy;
+    let to = from;
+    while (to < all.length - 1 && centre > mids[to + 1]) to++;
+    while (to > 0 && centre < mids[to - 1]) to--;
+    drag.to = to;
+    all.forEach((w, k) => {
+      if (k === from) return;
+      const shift = from < to && k > from && k <= to ? -h : to < from && k >= to && k < from ? h : 0;
+      w.style.transform = shift ? `translateY(${shift}px)` : '';
+    });
+  }
+  function end() {
+    cancelWait();
+    if (!drag) return;
+    const { from, to } = drag; drag = null;
+    list.classList.remove('dragging');
+    blockClick = true; setTimeout(() => { blockClick = false; }, 350);
+    if (to !== from) { const a = S.draft.steps; a.splice(to, 0, a.splice(from, 1)[0]); S.dirty = true; }
+    renderWorkout();
+  }
+  function down(target, x, y) {
+    const sw = target.closest('.sw'); if (!sw || target.closest('.ins')) return;
+    start = { x, y };
+    cancelWait();
+    timer = setTimeout(() => { timer = null; begin(sw, start.y); }, target.closest('.grip') ? 0 : 380);
+  }
+  function maybeCancel(x, y) {   // moved before the hold finished: they're scrolling
+    if (timer && start && Math.hypot(x - start.x, y - start.y) > 8) cancelWait();
+  }
+  // touch
+  list.addEventListener('touchstart', e => { if (e.touches.length === 1) down(e.target, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  list.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (drag) { e.preventDefault(); move(t.clientY); } else maybeCancel(t.clientX, t.clientY);
+  }, { passive: false });
+  list.addEventListener('touchend', end); list.addEventListener('touchcancel', end);
+  // mouse
+  list.addEventListener('mousedown', e => { if (e.button === 0) down(e.target, e.clientX, e.clientY); });
+  const mm = e => { if (drag) move(e.clientY); else maybeCancel(e.clientX, e.clientY); };
+  const mu = () => { if (timer || drag) end(); };
+  dragOff?.(); window.addEventListener('mousemove', mm); window.addEventListener('mouseup', mu);
+  dragOff = () => { window.removeEventListener('mousemove', mm); window.removeEventListener('mouseup', mu); };
+  // a drag must not also open the step, and a long press must not open the phone's menu
+  list.addEventListener('click', e => { if (blockClick) { e.stopPropagation(); e.preventDefault(); } }, true);
+  list.addEventListener('contextmenu', e => e.preventDefault());
 }
 function defaultSpeech(s, which = 'start') {
   if (which === 'end') return '';
@@ -885,7 +954,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '17';   // keep in step with the ?v= numbers
+const VERSION = '18';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
@@ -1076,8 +1145,17 @@ const A = {
   },
   'w-mode'(arg) { S.draft.mode = arg; S.dirty = true; renderWorkout(); },
   loop(arg) { S.draft.loops = Math.min(50, Math.max(1, (S.draft.loops || 1) + +arg)); S.dirty = true; renderWorkout(); },
-  'add-ex'() { stepSheet(-1, { t: 'ex', ex: null, name: '', secs: 45, cmd_start: '', cmd_end: '' }); libraryPicker(null, id => { sdraft.ex = id; drawStepSheet(); }); },
-  'add-rest'() { S.draft.steps.push({ t: 'rest', ex: null, name: 'Rest', secs: 30, cmd_start: '', cmd_end: '' }); S.dirty = true; renderWorkout(); },
+  ins(pos) {
+    S.insAt = +pos;
+    sheet(`<h3 class="mb">Add here</h3><div class="row"><button class="btn ghost-o grow" data-act="add-ex">${icon('plus', 18)} Exercise</button><button class="btn grow" data-act="add-rest">${icon('plus', 18)} Rest</button></div>`);
+  },
+  'add-ex'(at) { if (at === 'end') S.insAt = null; stepSheet(-1, { t: 'ex', ex: null, name: '', secs: 45, cmd_start: '', cmd_end: '' }); libraryPicker(null, id => { sdraft.ex = id; drawStepSheet(); }); },
+  'add-rest'(at) {
+    if (at === 'end') S.insAt = null;
+    const r = { t: 'rest', ex: null, name: 'Rest', secs: 30, cmd_start: '', cmd_end: '' };
+    if (S.insAt != null) { S.draft.steps.splice(S.insAt, 0, r); S.insAt = null; closeSheet(); } else S.draft.steps.push(r);
+    S.dirty = true; renderWorkout();
+  },
   step(i) { stepSheet(+i); },
   mv(arg) { const [i, d] = arg.split(':').map(Number), a = S.draft.steps, j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; S.dirty = true; renderWorkout(); },
   's-pick'() { libraryPicker(sdraft.ex, id => { sdraft.ex = id; drawStepSheet(); }); },
@@ -1086,7 +1164,8 @@ const A = {
   's-save'() {
     if (sdraft.t === 'ex' && !sdraft.ex && !(sdraft.name || '').trim()) return toast('Choose an exercise or type a name.');
     if (!(+sdraft.secs > 0)) return toast('Set a timer above 0 seconds.');
-    if (sidx < 0) S.draft.steps.push(sdraft); else S.draft.steps[sidx] = sdraft;
+    if (sidx < 0) { if (S.insAt != null) S.draft.steps.splice(S.insAt, 0, sdraft); else S.draft.steps.push(sdraft); S.insAt = null; }
+    else S.draft.steps[sidx] = sdraft;
     S.dirty = true; closeSheet(); renderWorkout();
   },
   's-dup'() { S.draft.steps.splice(sidx + 1, 0, clone(sdraft)); S.dirty = true; closeSheet(); renderWorkout(); },
