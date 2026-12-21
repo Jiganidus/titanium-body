@@ -1,8 +1,8 @@
-import * as db from './db.js?v=22';
-import { icon, ICON_CHOICES } from './icons.js?v=22';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=22';
-import { Player } from './player.js?v=22';
-import * as voice from './voice.js?v=22';
+import * as db from './db.js?v=23';
+import { icon, ICON_CHOICES } from './icons.js?v=23';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=23';
+import { Player } from './player.js?v=23';
+import * as voice from './voice.js?v=23';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=22').then(r => r.json()), fetch('data/starter.json?v=22').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=23').then(r => r.json()), fetch('data/starter.json?v=23').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -1069,7 +1069,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '22';   // keep in step with the ?v= numbers
+const VERSION = '23';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
