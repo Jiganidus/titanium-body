@@ -343,3 +343,10 @@ input.reps { width: 64px; flex: none; text-align: center; padding: 8px 6px; }
 
 .sumrow.inblk { border-left: 3px solid var(--orange); padding-left: 10px; }
 .sumloop { background: rgba(var(--acc-rgb), .08); font-size: 14px; }
+
+input.reps.sm { width: 52px; padding: 5px 4px; font-size: 14px; margin-left: 10px; }
+.repgap { display: inline-block; width: 52px; margin-left: 10px; text-align: center; }
+.copydn { width: 26px; height: 26px; flex: none; margin-right: 8px; border-radius: 50%; display: grid; place-items: center; background: rgba(var(--acc-rgb), .18); color: var(--orange); }
+.gtot { flex: none; display: flex; justify-content: flex-end; min-width: 64px; }
+input.reps::-webkit-inner-spin-button, input.reps::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input.reps { -moz-appearance: textfield; }

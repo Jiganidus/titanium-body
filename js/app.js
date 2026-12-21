@@ -1,8 +1,8 @@
-import * as db from './db.js?v=21';
-import { icon, ICON_CHOICES } from './icons.js?v=21';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=21';
-import { Player } from './player.js?v=21';
-import * as voice from './voice.js?v=21';
+import * as db from './db.js?v=22';
+import { icon, ICON_CHOICES } from './icons.js?v=22';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=22';
+import { Player } from './player.js?v=22';
+import * as voice from './voice.js?v=22';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=21').then(r => r.json()), fetch('data/starter.json?v=21').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=22').then(r => r.json()), fetch('data/starter.json?v=22').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -796,13 +796,29 @@ function calendarHTML(uid) {
 // ---------------------------------------------------------------- one finished workout, in full
 function compGroups(steps) {
   const m = new Map();
-  steps.filter(x => x.t === 'ex').forEach(x => {
+  steps.forEach((x, i) => {
+    if (x.t !== 'ex') return;
     const key = x.ex || x.n;
-    const g = m.get(key) || { key, n: x.n, ex: x.ex, sets: 0, secs: 0, skipped: 0 };
+    const g = m.get(key) || { key, n: x.n, ex: x.ex, sets: 0, secs: 0, skipped: 0, idx: [] };
+    g.idx.push(i);
     if (x.k) g.skipped++; else { g.sets++; g.secs += x.s; }
     m.set(key, g);
   });
   return [...m.values()];
+}
+/** Reps for one exercise: the sets added up if any set has reps, otherwise a total typed straight in. */
+function groupReps(g, d) {
+  const sr = d.sreps || {}, got = g.idx.filter(i => sr[i] != null);
+  if (got.length) return { n: got.reduce((a, i) => a + (+sr[i] || 0), 0), fromSets: true };
+  const t = (d.reps || {})[g.key];
+  return { n: t == null ? null : +t, fromSets: false };
+}
+function compTotalReps(d) { return compGroups(d.steps).reduce((a, g) => a + (groupReps(g, d).n || 0), 0); }
+function repsCell(g, d) {
+  const r = groupReps(g, d);
+  return r.fromSets
+    ? `<b class="reps-ro" data-gtot="${esc(g.key)}">${r.n}</b>`
+    : `<input class="reps" type="number" inputmode="numeric" min="0" max="9999" placeholder="—" value="${r.n ?? ''}" data-rep="${esc(g.key)}" aria-label="Total reps for ${esc(g.n)}">`;
 }
 function renderCompletion() {
   const c = S.mine.find(x => x.id === S.comp);
@@ -817,13 +833,14 @@ function renderCompletion() {
   if (d) {
     const ex = d.steps.filter(x => x.t === 'ex' && !x.k), rest = d.steps.filter(x => x.t === 'rest' && !x.k);
     const work = ex.reduce((a, x) => a + x.s, 0), restS = rest.reduce((a, x) => a + x.s, 0);
-    const groups = compGroups(d.steps), reps = d.reps || {};
-    const totalReps = Object.values(reps).reduce((a, n) => a + (+n || 0), 0);
+    const groups = compGroups(d.steps), sr = d.sreps || {};
+    const totalReps = compTotalReps(d);
+    const gOf = new Map(); groups.forEach(g => g.idx.forEach(i => gOf.set(i, g)));
     const skippedRests = d.steps.filter(x => x.t === 'rest' && x.k).length;
     const tile = (v, l) => `<div class="ctile"><b>${v}</b><span>${l}</span></div>`;
     body = `<div class="ctiles">
         ${tile(fmtLong(d.elapsed || c.seconds), 'time taken')}
-        ${tile(totalReps || '—', 'total reps')}
+        <div class="ctile"><b id="c-total">${totalReps || '—'}</b><span>total reps</span></div>
         ${tile(groups.length, `exercise${groups.length === 1 ? '' : 's'}`)}
         ${tile(ex.length, `set${ex.length === 1 ? '' : 's'}`)}
         ${tile(fmtLong(work), 'working')}
@@ -832,12 +849,20 @@ function renderCompletion() {
       <p class="small muted mt">${d.rounds > 1 ? `${d.rounds} rounds · ` : ''}${d.paused ? `paused ${fmtLong(d.paused)} · ` : ''}${skippedRests ? `${skippedRests} rest${skippedRests === 1 ? '' : 's'} skipped · ` : ''}Level ${level} after this one</p>
       <div class="card mt"><div class="card-h"><span class="grow">Exercises</span>${mine ? '<span class="tiny" style="color:#4a4d55;font-weight:700">REPS</span>' : ''}</div>
         ${groups.map(g => `<div class="step ex" style="margin-top:6px">${thumb(g.ex)}<span class="grow"><b>${esc(g.n)}</b><br><span class="small muted">${g.sets} set${g.sets === 1 ? '' : 's'} · ${fmtLong(g.secs)}${g.skipped ? ` · ${g.skipped} skipped` : ''}</span></span>
-          ${mine ? `<input class="reps" type="number" inputmode="numeric" min="0" max="9999" placeholder="—" value="${reps[g.key] ?? ''}" data-rep="${esc(g.key)}" aria-label="Reps for ${esc(g.n)}">`
-            : `<b class="reps-ro">${reps[g.key] ?? ''}</b>`}</div>`).join('')}
-        ${mine ? '<p class="tiny dim mt">Type the total reps you did of each exercise (all sets added up). It saves as you go.</p>' : ''}
+          <span class="gtot">${mine ? repsCell(g, d) : `<b class="reps-ro">${groupReps(g, d).n ?? ''}</b>`}</span></div>`).join('')}
+        ${mine ? '<p class="tiny dim mt">Type the reps for each set under Step by step and the totals add themselves up. Or type a total here if you didn\'t count each set.</p>' : ''}
       </div>
-      <div class="card mt"><div class="card-h"><span class="grow">Step by step</span></div>
-        ${d.steps.map((x, i) => `<div class="row between small hrow" style="${x.t === 'rest' ? 'opacity:.6' : ''}"><span class="ellipsis">${i + 1}. ${esc(x.n)}${x.r ? ` <span class="tiny dim">round ${x.r}</span>` : ''}${x.k ? ' <span class="tiny orange">skipped</span>' : ''}</span><b>${fmt(x.s)}</b></div>`).join('')}
+      <div class="card mt"><div class="card-h"><span class="grow">Step by step</span><span class="tiny" style="color:#4a4d55;font-weight:700;width:${mine ? 112 : 74}px;text-align:right">TIME${' '}&nbsp; REPS</span></div>
+        ${d.steps.map((x, i) => {
+          const g = gOf.get(i), rest = x.t === 'rest';
+          const later = g ? g.idx.filter(k => k > i && !d.steps[k].k) : [];
+          const copy = mine && g && sr[i] != null && later.length && later.some(k => sr[k] == null)
+            ? `<button class="copydn" data-act="rep-copy" data-arg="${i}" aria-label="Copy ${sr[i]} into the rest of the ${esc(x.n)} sets">${icon('down', 13)}</button>` : '';
+          const cell = rest || x.k ? '<span class="repgap"></span>'
+            : mine ? `<input class="reps sm" type="number" inputmode="numeric" enterkeyhint="next" min="0" max="9999" placeholder="—" value="${sr[i] ?? ''}" data-srep="${i}" aria-label="Reps for set ${i + 1}">`
+            : `<b class="reps-ro repgap">${sr[i] ?? ''}</b>`;
+          return `<div class="row between small hrow" style="${rest ? 'opacity:.6' : ''}"><span class="ellipsis grow">${i + 1}. ${esc(x.n)}${x.r ? ` <span class="tiny dim">round ${x.r}</span>` : ''}${x.k ? ' <span class="tiny orange">skipped</span>' : ''}</span>${copy}<b>${fmt(x.s)}</b>${cell}</div>`;
+        }).join('')}
       </div>`;
   } else {
     const r = recipe(c.recipe_id);
@@ -852,14 +877,49 @@ function renderCompletion() {
     <div class="plate"><div class="head" style="font-size:26px;line-height:1.1">${esc(c.recipe_name || 'Workout')}</div>
       <div class="muted small" style="margin-top:4px">${mine ? '' : `${esc(who?.name || '')} · `}${c.build_name ? `${esc(c.build_name)} · ` : ''}${when}</div></div>
     ${body}</div>`;
-  $app.querySelectorAll('input[data-rep]').forEach(inp => inp.addEventListener('change', () => saveReps(c, inp)));
+  $app.querySelectorAll('input[data-rep], input[data-srep]').forEach(inp => {
+    inp.addEventListener('change', () => saveReps(c, inp));
+    inp.addEventListener('keydown', e => {   // Enter / Next jumps to the next set's box
+      if (e.key !== 'Enter') return; e.preventDefault();
+      const all = [...$app.querySelectorAll('input[data-srep]')], k = all.indexOf(inp);
+      (all[k + 1] || inp).focus(); if (!all[k + 1]) inp.blur();
+    });
+  });
 }
+const repNum = v => { v = String(v ?? '').trim(); if (v === '') return null; const n = Math.round(+v); return Number.isFinite(n) ? Math.max(0, Math.min(9999, n)) : null; };
+/** Save one box. The screen is patched in place (not redrawn) so the keyboard stays up while moving between sets. */
 async function saveReps(c, inp) {
-  const v = inp.value.trim(), n = v === '' ? null : Math.max(0, Math.min(9999, Math.round(+v)));
-  const detail = { ...c.detail, reps: { ...(c.detail.reps || {}) } };
-  if (n === null || Number.isNaN(n)) delete detail.reps[inp.dataset.rep]; else detail.reps[inp.dataset.rep] = n;
-  try { Object.assign(c, await db.updateCompletion(c.id, { detail })); renderCompletion(); toast('Reps saved.'); }
-  catch (e) { toast('Could not save: ' + e.message); }
+  const n = repNum(inp.value);
+  const detail = { ...c.detail, reps: { ...(c.detail.reps || {}) }, sreps: { ...(c.detail.sreps || {}) } };
+  const bag = inp.dataset.srep != null ? detail.sreps : detail.reps, key = inp.dataset.srep ?? inp.dataset.rep;
+  if (n === null) delete bag[key]; else bag[key] = n;
+  c.detail = detail; patchReps(c);
+  await persistReps(c);
+}
+async function persistReps(c) {
+  clearTimeout(c._repT);
+  c._repT = setTimeout(async () => {   // a few boxes typed quickly = one save
+    try { const saved = await db.updateCompletion(c.id, { detail: c.detail }); if (saved?.detail) c.detail = saved.detail; toast('Reps saved.', 1200); }
+    catch (e) { toast('Could not save: ' + e.message); }
+  }, 500);
+}
+function patchReps(c) {
+  const d = c.detail, groups = compGroups(d.steps);
+  const t = document.getElementById('c-total'); if (t) t.textContent = compTotalReps(d) || '—';
+  groups.forEach(g => {
+    const cell = [...$app.querySelectorAll('.gtot')].find(e => (e.querySelector('[data-rep]')?.dataset.rep ?? e.querySelector('[data-gtot]')?.dataset.gtot) === g.key);
+    if (cell && document.activeElement?.dataset?.rep !== g.key) cell.innerHTML = repsCell(g, d);
+  });
+  $app.querySelectorAll('.gtot input[data-rep]').forEach(inp => inp.addEventListener('change', () => saveReps(c, inp)));
+  // show or hide the copy-down arrows
+  $app.querySelectorAll('input[data-srep]').forEach(inp => {
+    const i = +inp.dataset.srep, row = inp.closest('.hrow'), g = groups.find(x => x.idx.includes(i));
+    const sr = d.sreps || {}, later = g.idx.filter(k => k > i && !d.steps[k].k);
+    const want = sr[i] != null && later.length && later.some(k => sr[k] == null);
+    const has = row.querySelector('.copydn');
+    if (want && !has) row.querySelector('b').insertAdjacentHTML('beforebegin', `<button class="copydn" data-act="rep-copy" data-arg="${i}" aria-label="Copy into the rest of the sets">${icon('down', 13)}</button>`);
+    if (!want && has) has.remove();
+  });
 }
 function timeOf(ts) { const d = new Date(ts); return d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
 function historyHTML(uid) {
@@ -1009,7 +1069,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '21';   // keep in step with the ?v= numbers
+const VERSION = '22';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
@@ -1371,6 +1431,15 @@ const A = {
   'st-nv-get'() { voice.unlockAudio(); voice.loadNatural(voice.voiceSettings().natural, VERSION).then(() => voice.speak("Hi, I'm your coach. Let's get to work.")).catch(() => { }); drawNaturalStatus(); },
   'st-nv-test'() { voice.unlockAudio(); voice.speak('Next up, push-ups. Thirty seconds. Keep your body in one straight line.'); },
   'p-detail'(id) { closePlayer(); A['open-comp'](id); },
+  'rep-copy'(i) {
+    const c = S.mine.find(x => x.id === S.comp); if (!c) return;
+    i = +i; const d = c.detail, sr = { ...(d.sreps || {}) }, v = sr[i];
+    const g = compGroups(d.steps).find(x => x.idx.includes(i)); if (!g || v == null) return;
+    let n = 0; g.idx.forEach(k => { if (k > i && !d.steps[k].k && sr[k] == null) { sr[k] = v; n++; } });
+    c.detail = { ...d, sreps: sr };
+    $app.querySelectorAll('input[data-srep]').forEach(inp => { const k = +inp.dataset.srep; if (sr[k] != null) inp.value = sr[k]; });
+    patchReps(c); persistReps(c); toast(`Filled ${n} more set${n === 1 ? '' : 's'} with ${v}.`, 1500);
+  },
   'open-comp'(id) { S.compBack = S.route === 'done' ? (S.compBack || 'stats') : (S.route || 'stats'); S.comp = id; S.route = 'done'; location.hash = 'done'; renderCompletion(); window.scrollTo(0, 0); },
   'comp-back'() { go(S.compBack || 'stats'); },
 };
