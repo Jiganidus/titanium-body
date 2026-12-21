@@ -1,8 +1,8 @@
-import * as db from './db.js?v=20';
-import { icon, ICON_CHOICES } from './icons.js?v=20';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=20';
-import { Player } from './player.js?v=20';
-import * as voice from './voice.js?v=20';
+import * as db from './db.js?v=21';
+import { icon, ICON_CHOICES } from './icons.js?v=21';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=21';
+import { Player } from './player.js?v=21';
+import * as voice from './voice.js?v=21';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=20').then(r => r.json()), fetch('data/starter.json?v=20').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=21').then(r => r.json()), fetch('data/starter.json?v=21').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -260,7 +260,23 @@ function ensureDraft() {
   S.draft = r ? clone(r) : newRecipe();
 }
 function newRecipe() { return { name: 'New workout', descr: '', mode: 'custom', steps: [], uniform: { secs: 30, count: 8, rest: 10, name: '', ex: null, cmd_start: '', cmd_end: '' }, loops: 1, is_public: true }; }
-function renderWorkout() {
+/** Re-draw the editor without the page jumping: the step at `anchor` (or the top-most visible one) stays put on screen. */
+function renderWorkout(anchor) {
+  const old = document.getElementById('steps'), y0 = window.scrollY;
+  let ai = null, top = null;
+  if (old) {
+    const sws = [...old.querySelectorAll('.sw')];
+    const a = anchor != null ? sws.find(e => +e.dataset.i === +anchor) : sws.find(e => e.getBoundingClientRect().bottom > 60);
+    if (a) { ai = +a.dataset.i; top = a.getBoundingClientRect().top; }
+  }
+  drawWorkout();
+  if (old) {
+    window.scrollTo(0, y0);
+    const n = ai != null && document.querySelector(`#steps .sw[data-i="${ai}"]`);
+    if (n) window.scrollBy(0, n.getBoundingClientRect().top - top);
+  }
+}
+function drawWorkout() {
   if (!S.sel) S.sel = new Set();
   ensureDraft();
   const d = S.draft, b = activeBuild();
@@ -287,7 +303,7 @@ function renderWorkout() {
         ${cueBlock('u', 'end', { ...u, t: 'ex' })}
       </div>` : `
       <div id="steps" class="${S.selMode ? 'selecting' : ''}">${d.steps.map((s, i) => stepWrap(d.steps, s, i)).join('') || '<div class="empty card mt">No exercises yet. Add one to begin.</div>'}</div>
-      ${S.selMode ? `<div class="selbar"><span class="small" style="align-self:center;min-width:64px;text-align:center"><b>${S.sel.size}</b> picked</span><button class="btn grow" data-act="sel-dup" ${S.sel.size ? '' : 'disabled'}>${icon('copy', 17)} Duplicate</button><button class="btn primary grow" data-act="sel-loop" ${S.sel.size ? '' : 'disabled'}>${icon('repeat', 17)} Loop</button><button class="btn" data-act="sel-toggle" aria-label="Cancel">${icon('x', 17)}</button></div>`
+      ${S.selMode ? `<div class="selbar"><span class="selcount"><b>${S.sel.size}</b>picked</span><button class="btn" data-act="sel-dup" ${S.sel.size ? '' : 'disabled'}>${icon('copy', 16)} Duplicate</button><button class="btn primary" data-act="sel-loop" ${S.sel.size ? '' : 'disabled'}>${icon('repeat', 16)} Loop</button><button class="btn" data-act="sel-toggle" aria-label="Done">${icon('x', 17)}</button></div>`
         : d.steps.length > 1 ? '<p class="tiny dim" style="margin:6px 2px 0">Drag the dots to reorder. Hold a step to pick steps to duplicate or loop. Tap + between steps to add one there.</p>' : ''}
       <div class="row mt"><button class="btn ghost-o grow" data-act="add-ex" data-arg="end">${icon('plus', 18)} Add exercise</button><button class="btn grow" data-act="add-rest" data-arg="end">${icon('plus', 18)} Add rest</button></div>`}
     <div class="item mt" style="border-top:1px solid var(--line)"><span class="grow"><b>Loop</b><br><span class="small muted">Repeat the whole workout</span></span><b style="margin-right:8px">×${d.loops}</b>
@@ -316,7 +332,7 @@ function stepWrap(all, s, i) {
       <button class="btn sm" data-act="blk-un" data-arg="${s.blk}">Ungroup</button></div>` : '';
   const sel = S.selMode ? `<button class="tick ${S.sel.has(i) ? 'on' : ''}" data-act="step" data-arg="${i}" aria-label="Select">${S.sel.has(i) ? icon('check', 14) : ''}</button>` : '';
   const gap = i < all.length - 1 && !S.selMode ? `<button class="ins" data-act="ins" data-arg="${i + 1}" aria-label="Add a step here"><i></i><span>${icon('plus', 14)}</span><i></i></button>` : (i < all.length - 1 ? '<div class="gap8"></div>' : '');
-  return `<div class="sw${inBlk ? ' inblk' : ''}${first ? ' blkfirst' : ''}${last ? ' blklast' : ''}${S.selMode && S.sel.has(i) ? ' picked' : ''}" data-i="${i}">${head}<div class="row" style="gap:8px">${sel}<div class="grow" style="min-width:0">${stepRow(s, i)}</div></div>${last && i < all.length - 1 ? '<div class="blkfoot"></div>' : ''}${gap}</div>`;
+  return `<div class="sw${inBlk ? ' inblk' : ''}${first ? ' blkfirst' : ''}${last ? ' blklast' : ''}${S.selMode && S.sel.has(i) ? ' picked' : ''}" data-i="${i}">${head}<div class="row" style="gap:8px;position:relative">${sel}<div class="grow" style="min-width:0">${stepRow(s, i)}</div>${S.selMode ? `<button class="delx" data-act="step-del" data-arg="${i}" aria-label="Delete this step">${icon('x', 13)}</button>` : ''}</div>${last && i < all.length - 1 ? '<div class="blkfoot"></div>' : ''}${gap}</div>`;
 }
 /** Keep loop blocks tidy: one unbroken run per block id; a block left with no steps disappears. */
 function tidyBlocks(steps) {
@@ -390,7 +406,7 @@ function enableStepDrag() {
     timer = setTimeout(() => {   // held still: start picking steps, with this one ticked
       timer = null; blockClick = true; setTimeout(() => { blockClick = false; }, 600);
       navigator.vibrate?.(15);
-      S.selMode = true; S.sel = new Set([+sw.dataset.i]); renderWorkout();
+      S.selMode = true; S.sel = new Set([+sw.dataset.i]); renderWorkout(+sw.dataset.i);
     }, 450);
   }
   function maybeCancel(x, y) {   // moved before the hold finished: they're scrolling
@@ -640,8 +656,13 @@ function renderSummary() {
     <div class="plate"><div class="head" style="font-size:24px">${esc(d.name)}</div>
       <div class="row between small" style="margin-top:6px"><span>Total <b>${fmtLong(total)}</b></span><span>Work <b>${fmtLong(work)}</b></span><span>Rest <b>${fmtLong(total - work)}</b></span></div></div>
     <div class="card mt"><div class="card-h"><span class="grow">${loops > 1 ? `One round · repeat ×${loops}` : 'Steps'}</span><span>${base.length}</span></div>
-      <div class="list">${base.map((s, i) => `<div class="item sumrow ${s.t}"><span class="num dim">${i + 1}</span><span class="grow ellipsis">${s.t === 'rest' ? '<span class="muted">Rest</span>' : esc(stepName(s))}</span><b>${fmt(s.secs)}</b></div>`).join('')}</div>
-      ${loops > 1 ? `<div class="row between mt small"><span class="muted">One round</span><b>${fmtLong(base.reduce((a, s) => a + +s.secs, 0))}</b></div><div class="row between small"><span class="muted">× ${loops} rounds${expandRecipe(d).length < base.length * loops ? ' (last rest dropped)' : ''}</span><b>${fmtLong(total)}</b></div>` : ''}
+      <div class="list">${base.map((s, i) => {
+        const row = `<div class="item sumrow ${s.t}${s.blk ? ' inblk' : ''}"><span class="num dim">${i + 1}</span><span class="grow ellipsis">${s.t === 'rest' ? '<span class="muted">Rest</span>' : esc(stepName(s))}</span><b>${fmt(s.secs)}</b></div>`;
+        if (!s.blk || base[i - 1]?.blk === s.blk) return row;
+        const blk = base.filter(x => x.blk === s.blk), n = Math.max(1, +s.blkN || 1);
+        return `<div class="item sumloop"><span class="orange">${icon('repeat', 15)}</span><span class="grow">Loop ×${n} · ${blk.length} step${blk.length === 1 ? '' : 's'}</span><b>${fmtLong(blk.reduce((t, x) => t + +x.secs, 0) * n)}</b></div>` + row;
+      }).join('')}</div>
+      ${loops > 1 ? `<div class="row between mt small"><span class="muted">One round</span><b>${fmtLong(expandBlocks(base).reduce((a, s) => a + +s.secs, 0))}</b></div><div class="row between small"><span class="muted">× ${loops} rounds${expandRecipe(d).length < base.length * loops ? ' (last rest dropped)' : ''}</span><b>${fmtLong(total)}</b></div>` : ''}
       <div class="row between mt" style="border-top:1px solid var(--line);padding-top:10px"><b>Total workout</b><b class="orange" style="font-size:18px">${fmtLong(total)}</b></div></div>
     ${b && !b.recipe_ids.includes(d.id) ? `<button class="btn block mt" data-act="w-addbuild-sum">${icon('plus', 18)} Add to ${esc(b.name)}</button>` : ''}
     <div class="col mt2">
@@ -988,7 +1009,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '20';   // keep in step with the ?v= numbers
+const VERSION = '21';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
@@ -1192,9 +1213,17 @@ const A = {
   },
   step(i) {
     if (!S.selMode) return stepSheet(+i);
-    i = +i; S.sel.has(i) ? S.sel.delete(i) : S.sel.add(i); renderWorkout();
+    i = +i; S.sel.has(i) ? S.sel.delete(i) : S.sel.add(i); renderWorkout(i);
   },
-  'sel-toggle'() { S.selMode = !S.selMode; S.sel = new Set(); renderWorkout(); },
+  'step-del'(i) {
+    i = +i; const a = S.draft.steps; if (!a[i]) return;
+    const gone = a.splice(i, 1)[0]; tidyBlocks(a);
+    S.sel = new Set([...S.sel].filter(k => k !== i).map(k => k > i ? k - 1 : k));
+    if (!a.length) S.selMode = false;
+    S.dirty = true; renderWorkout(Math.min(i, a.length - 1));
+    toast(`Deleted ${gone.t === 'rest' ? 'rest' : stepName(gone)}.`);
+  },
+  'sel-toggle'() { const f = Math.min(...S.sel); S.selMode = !S.selMode; S.sel = new Set(); renderWorkout(isFinite(f) ? f : null); },
   'sel-dup'() {
     const a = S.draft.steps, idx = [...S.sel].sort((x, y) => x - y); if (!idx.length) return;
     const whole = new Set([...new Set(idx.map(i => a[i].blk).filter(Boolean))].filter(b => a.every((st, k) => st.blk !== b || S.sel.has(k))));
@@ -1202,19 +1231,19 @@ const A = {
     const copies = idx.map(i => { const c = clone(a[i]); if (c.blk && remap[c.blk]) c.blk = remap[c.blk]; else { delete c.blk; delete c.blkN; } return c; });
     let at = idx[idx.length - 1] + 1; while (at < a.length && a[at].blk && a[at].blk === a[at - 1].blk && whole.has(a[at].blk)) at++;
     a.splice(at, 0, ...copies); tidyBlocks(a);
-    S.selMode = false; S.sel = new Set(); S.dirty = true; renderWorkout(); toast(`Duplicated ${copies.length} step${copies.length === 1 ? '' : 's'}.`);
+    S.selMode = false; S.sel = new Set(); S.dirty = true; renderWorkout(idx[0]); toast(`Duplicated ${copies.length} step${copies.length === 1 ? '' : 's'}.`);
   },
   'sel-loop'() {
     const a = S.draft.steps, idx = [...S.sel].sort((x, y) => x - y); if (!idx.length) return;
     if (idx[idx.length - 1] - idx[0] !== idx.length - 1) return toast('Pick steps that are next to each other.');
     const b = newBlk(); idx.forEach(i => { a[i].blk = b; a[i].blkN = 2; }); tidyBlocks(a);
-    S.selMode = false; S.sel = new Set(); S.dirty = true; renderWorkout(); toast('Looped ×2. Use − / + to change it.');
+    S.selMode = false; S.sel = new Set(); S.dirty = true; renderWorkout(idx[0]); toast('Looped ×2. Use − / + to change it.');
   },
   'blk-n'(arg) {
     const [b, d] = arg.split(':'), a = S.draft.steps, n = Math.max(2, Math.min(20, (+(a.find(x => x.blk === b)?.blkN) || 2) + +d));
-    a.forEach(x => { if (x.blk === b) x.blkN = n; }); S.dirty = true; renderWorkout();
+    a.forEach(x => { if (x.blk === b) x.blkN = n; }); S.dirty = true; renderWorkout(a.findIndex(x => x.blk === b));
   },
-  'blk-un'(b) { S.draft.steps.forEach(x => { if (x.blk === b) { delete x.blk; delete x.blkN; } }); S.dirty = true; renderWorkout(); },
+  'blk-un'(b) { const f = S.draft.steps.findIndex(x => x.blk === b); S.draft.steps.forEach(x => { if (x.blk === b) { delete x.blk; delete x.blkN; } }); S.dirty = true; renderWorkout(f); },
   mv(arg) { const [i, d] = arg.split(':').map(Number), a = S.draft.steps, j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; S.dirty = true; renderWorkout(); },
   's-pick'() { libraryPicker(sdraft.ex, id => { sdraft.ex = id; drawStepSheet(); }); },
   'u-pick'() { libraryPicker(S.draft.uniform.ex, id => { S.draft.uniform.ex = id; S.dirty = true; closeSheet(); renderWorkout(); }); },

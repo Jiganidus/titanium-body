@@ -1,5 +1,5 @@
 // Interval player engine: timing, cues and wake lock. The UI subscribes with onUpdate.
-import { say, speak, beep, tick, sfx, stopBreathing, preloadClip, stopSpeaking, voiceSettings, DEFAULT_SFX } from './voice.js?v=20';
+import { say, speak, beep, tick, sfx, stopBreathing, preloadClip, stopSpeaking, voiceSettings, DEFAULT_SFX } from './voice.js?v=21';
 
 export const NEXT_UP_AT = 9;   // seconds left when "Next up …" is spoken (steps of 14 s or more)
 
