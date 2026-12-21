@@ -1,8 +1,8 @@
-import * as db from './db.js?v=24';
-import { icon, ICON_CHOICES } from './icons.js?v=24';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=24';
-import { Player } from './player.js?v=24';
-import * as voice from './voice.js?v=24';
+import * as db from './db.js?v=25';
+import { icon, ICON_CHOICES } from './icons.js?v=25';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=25';
+import { Player } from './player.js?v=25';
+import * as voice from './voice.js?v=25';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=24').then(r => r.json()), fetch('data/starter.json?v=24').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=25').then(r => r.json()), fetch('data/starter.json?v=25').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -131,6 +131,45 @@ async function importStarterBuild(key) {
 
 // ================================================================ render
 const SKINS = ['Silver', 'Brushed silver', 'Brushed titanium', 'Satin titanium', 'Polished titanium', 'Mirror titanium'];
+const FORM_NAMES = { m: ['Ready', 'Arms crossed', 'Guard up', 'Fists drawn', 'Powering up', 'Full power'],
+  f: ['Mountain', 'Goddess', 'Warrior II', 'Tree', 'Hand-to-toe', 'Handstand'] };
+/** Pokémon-style evolution: old and new forms flash as glowing silhouettes, faster and faster, then the new one is revealed. */
+function playEvolution(sex, from, to) {
+  return new Promise(done => {
+    sex = sex === 'f' ? 'f' : 'm';
+    document.getElementById('evolve')?.remove();
+    const el = document.createElement('div'); el.id = 'evolve';
+    const name = FORM_NAMES[sex][to];
+    el.innerHTML = `<div class="ev-rays"></div><div class="ev-sparks">${'<i></i>'.repeat(18)}</div>
+      <p class="ev-msg" id="ev-msg">What? Your avatar is evolving!</p>
+      <div class="ev-stage" id="ev-stage">
+        <img class="ev-old" src="img/avatar/cut/${sex}${from}.webp" alt="">
+        <img class="ev-sil a" src="img/avatar/sil/${sex}${from}.png" alt="">
+        <img class="ev-sil b" src="img/avatar/sil/${sex}${to}.png" alt="">
+        <div class="ev-new avatar-stage"><img src="img/avatar/cut/${sex}${to}.webp" alt=""><div class="aura" data-f="${to}"><i></i></div></div>
+        <div class="ev-flash"></div>
+      </div>
+      <div class="ev-end"><p class="ev-title">Congratulations!</p><p class="ev-sub">Your avatar evolved into <b>${esc(name)}</b>.</p>
+        <p class="ev-sub small">Your buttons are now <b>${SKINS[to]}</b>.</p><button class="btn primary block mt" data-ev="ok">Continue</button></div>`;
+    document.body.appendChild(el);
+    const T = [];   // timers, so Continue can end it early
+    const at = (ms, fn) => T.push(setTimeout(fn, ms));
+    const show = c => { el.dataset.phase = c; };
+    show('intro');
+    at(1400, () => { show('glow'); navigator.vibrate?.(30); });
+    // flicker: start slow, speed up
+    let t = 2400, gap = 520, which = 0;
+    while (gap > 45) { const w = which; at(t, () => { el.dataset.sil = w ? 'b' : 'a'; }); t += gap; gap *= 0.84; which ^= 1; }
+    for (let k = 0; k < 10; k++) { const w = which; at(t, () => { el.dataset.sil = w ? 'b' : 'a'; }); t += 45; which ^= 1; }
+    at(t, () => { el.dataset.sil = 'b'; show('flash'); navigator.vibrate?.([60, 40, 120]); });
+    at(t + 650, () => { show('reveal'); document.getElementById('ev-msg').textContent = ''; });
+    at(t + 1500, () => show('end'));
+    el.addEventListener('click', e => {
+      if (!e.target.closest('[data-ev=ok]')) return;
+      T.forEach(clearTimeout); el.classList.add('out'); setTimeout(() => { el.remove(); done(); }, 300);
+    });
+  });
+}
 function applySkin() { document.documentElement.dataset.skin = S.profile ? formFor(myDone().length).index : 0; }
 function render() {
   applySkin();
@@ -1024,7 +1063,8 @@ function renderSettings() {
     <div class="card"><div class="card-h">Profile</div>
       <div class="field"><label>Name</label><input id="st-name" maxlength="40" value="${esc(S.profile.name)}"></div>
       <div class="field"><label>Sex</label><div class="seg"><button data-act="st-sex" data-arg="m" class="${S.profile.sex === 'm' ? 'on' : ''}">Male</button><button data-act="st-sex" data-arg="f" class="${S.profile.sex === 'f' ? 'on' : ''}">Female</button></div></div>
-      <button class="btn block mt" data-act="st-save">Save profile</button></div>
+      <button class="btn block mt" data-act="st-save">Save profile</button>
+      ${formFor(myDone().length).index > 0 ? `<button class="btn block mt" data-act="evolve-replay">${icon('flame', 17)} Replay my last evolution</button>` : ''}</div>
     <div class="card mt"><div class="card-h">Colour</div>
       <div class="swatches">${ACCENTS.map(([k, n, hex]) => `<button class="swatch ${accent() === k ? 'on' : ''}" data-act="st-accent" data-arg="${k}"><i style="background:${hex};color:${hex}"></i>${n}</button>`).join('')}</div>
       <p class="tiny muted" style="margin:8px 2px 0">Changes buttons, highlights, the timer ring and the calendar.</p></div>
@@ -1069,7 +1109,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '24';   // keep in step with the ?v= numbers
+const VERSION = '25';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
@@ -1146,6 +1186,7 @@ async function finishWorkout(p) {
   }
   const after = myDone().length, fBefore = formFor(run.before).index, fAfter = formFor(after).index;
   lastKey = '';
+  if (counted && !err && fAfter > fBefore) setTimeout(() => playEvolution(S.profile.sex, fBefore, fAfter), 700);
   el.innerHTML = `<div class="inner finish">
     <div class="brand">TITANIUM BODY<span class="dot">.</span></div>
     <div class="big mt2">${counted && !err ? 'DONE!' : 'FINISHED'}</div>
@@ -1429,6 +1470,7 @@ const A = {
   'p-close'() { closePlayer(); },
   'p-novoice'() { voiceSkip?.(); },
   'st-nv-get'() { voice.unlockAudio(); voice.loadNatural(voice.voiceSettings().natural, VERSION).then(() => voice.speak("Hi, I'm your coach. Let's get to work.")).catch(() => { }); drawNaturalStatus(); },
+  'evolve-replay'() { const f = formFor(myDone().length).index; if (f > 0) playEvolution(S.profile.sex, f - 1, f); },
   'st-nv-test'() { voice.unlockAudio(); voice.speak('Next up, push-ups. Thirty seconds. Keep your body in one straight line.'); },
   'p-detail'(id) { closePlayer(); A['open-comp'](id); },
   'rep-copy'(i) {
@@ -1514,4 +1556,4 @@ async function handleSharedRecipe() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
 
-window.__tb = { S, db, A };
+window.__tb = { S, db, A, playEvolution };

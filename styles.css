@@ -350,3 +350,57 @@ input.reps.sm { width: 52px; padding: 5px 4px; font-size: 14px; margin-left: 10p
 .gtot { flex: none; display: flex; justify-content: flex-end; min-width: 64px; }
 input.reps::-webkit-inner-spin-button, input.reps::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 input.reps { -moz-appearance: textfield; }
+
+/* ---------- evolution ---------- */
+#evolve { position: fixed; inset: 0; z-index: 120; background: radial-gradient(90% 60% at 50% 45%, #1c1f24, #050506 75%); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; overflow: hidden; animation: fade .3s; transition: opacity .3s; }
+#evolve.out { opacity: 0; }
+.ev-msg { min-height: 24px; font-size: 18px; font-weight: 700; text-align: center; margin: 0 0 12px; letter-spacing: .02em; }
+.ev-stage { position: relative; width: min(78vw, 340px, 46dvh); aspect-ratio: 1; }
+.ev-stage > img, .ev-new, .ev-flash { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ev-sil { opacity: 0; filter: drop-shadow(0 0 10px #fff) drop-shadow(0 0 26px var(--orange)); transition: none; }
+.ev-new { opacity: 0; transform: scale(.9); transition: opacity .5s, transform .6s cubic-bezier(.2,1.4,.4,1); }
+.ev-new img { width: 100%; display: block; }
+.ev-flash { background: radial-gradient(circle, #fff 30%, rgba(255,255,255,0) 70%); opacity: 0; transform: scale(.4); pointer-events: none; }
+.ev-old { transition: filter .9s, opacity .4s; }
+#evolve[data-phase="glow"] .ev-old { filter: brightness(2.2) saturate(0); opacity: 0; transition: filter .9s, opacity .5s .7s; }
+#evolve[data-phase="glow"]:not([data-sil]) .ev-sil.a { opacity: 1; transition: opacity .6s .5s; }
+#evolve[data-sil="a"] .ev-sil.a, #evolve[data-sil="b"] .ev-sil.b { opacity: 1; }
+#evolve[data-sil="a"] .ev-sil.b, #evolve[data-sil="b"] .ev-sil.a { opacity: 0; }
+#evolve[data-sil] .ev-old { opacity: 0; }
+#evolve[data-phase="flash"] .ev-flash { animation: evFlash .9s ease-out forwards; }
+#evolve[data-phase="reveal"] .ev-sil, #evolve[data-phase="end"] .ev-sil { opacity: 0 !important; transition: opacity .5s; }
+#evolve[data-phase="reveal"] .ev-new, #evolve[data-phase="end"] .ev-new { opacity: 1; transform: none; }
+@keyframes evFlash { 0% { opacity: 0; transform: scale(.4); } 25% { opacity: 1; transform: scale(2.6); } 100% { opacity: 0; transform: scale(3.2); } }
+.ev-rays { position: absolute; left: 50%; top: 45%; width: 180vmax; height: 180vmax; margin: -90vmax 0 0 -90vmax; opacity: 0; pointer-events: none;
+  background: repeating-conic-gradient(rgba(var(--acc-rgb), .16) 0 6deg, transparent 6deg 18deg); animation: evSpin 14s linear infinite; transition: opacity .8s; }
+#evolve[data-phase="reveal"] .ev-rays, #evolve[data-phase="end"] .ev-rays { opacity: 1; }
+@keyframes evSpin { to { transform: rotate(360deg); } }
+.ev-sparks { position: absolute; left: 50%; top: 45%; pointer-events: none; }
+.ev-sparks i { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px var(--orange); opacity: 0; }
+#evolve[data-phase="reveal"] .ev-sparks i { animation: evSpark 1.1s ease-out forwards; }
+#evolve .ev-sparks i:nth-child(1) { --a: 0deg; --d: 150px; animation-delay: 0.00s !important; }
+#evolve .ev-sparks i:nth-child(2) { --a: 20deg; --d: 187px; animation-delay: 0.04s !important; }
+#evolve .ev-sparks i:nth-child(3) { --a: 40deg; --d: 224px; animation-delay: 0.08s !important; }
+#evolve .ev-sparks i:nth-child(4) { --a: 60deg; --d: 171px; animation-delay: 0.12s !important; }
+#evolve .ev-sparks i:nth-child(5) { --a: 80deg; --d: 208px; animation-delay: 0.16s !important; }
+#evolve .ev-sparks i:nth-child(6) { --a: 100deg; --d: 155px; animation-delay: 0.00s !important; }
+#evolve .ev-sparks i:nth-child(7) { --a: 120deg; --d: 192px; animation-delay: 0.04s !important; }
+#evolve .ev-sparks i:nth-child(8) { --a: 140deg; --d: 229px; animation-delay: 0.08s !important; }
+#evolve .ev-sparks i:nth-child(9) { --a: 160deg; --d: 176px; animation-delay: 0.12s !important; }
+#evolve .ev-sparks i:nth-child(10) { --a: 180deg; --d: 213px; animation-delay: 0.16s !important; }
+#evolve .ev-sparks i:nth-child(11) { --a: 200deg; --d: 160px; animation-delay: 0.00s !important; }
+#evolve .ev-sparks i:nth-child(12) { --a: 220deg; --d: 197px; animation-delay: 0.04s !important; }
+#evolve .ev-sparks i:nth-child(13) { --a: 240deg; --d: 234px; animation-delay: 0.08s !important; }
+#evolve .ev-sparks i:nth-child(14) { --a: 260deg; --d: 181px; animation-delay: 0.12s !important; }
+#evolve .ev-sparks i:nth-child(15) { --a: 280deg; --d: 218px; animation-delay: 0.16s !important; }
+#evolve .ev-sparks i:nth-child(16) { --a: 300deg; --d: 165px; animation-delay: 0.00s !important; }
+#evolve .ev-sparks i:nth-child(17) { --a: 320deg; --d: 202px; animation-delay: 0.04s !important; }
+#evolve .ev-sparks i:nth-child(18) { --a: 340deg; --d: 239px; animation-delay: 0.08s !important; }
+
+@keyframes evSpark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(0) scale(1.4); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) scale(.3); } }
+.ev-end { width: min(100%, 360px); text-align: center; opacity: 0; transform: translateY(12px); transition: opacity .5s, transform .5s; pointer-events: none; min-height: 150px; }
+#evolve[data-phase="end"] .ev-end { opacity: 1; transform: none; pointer-events: auto; }
+.ev-title { font-size: 26px; font-weight: 800; margin: 14px 0 4px; color: var(--orange); }
+.ev-sub { margin: 4px 0; }
+
+.ev-new.avatar-stage { width: 100%; max-width: none; margin: 0; }
