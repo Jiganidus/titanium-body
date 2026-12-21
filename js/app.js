@@ -1,8 +1,8 @@
-import * as db from './db.js?v=19';
-import { icon, ICON_CHOICES } from './icons.js?v=19';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=19';
-import { Player } from './player.js?v=19';
-import * as voice from './voice.js?v=19';
+import * as db from './db.js?v=20';
+import { icon, ICON_CHOICES } from './icons.js?v=20';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=20';
+import { Player } from './player.js?v=20';
+import * as voice from './voice.js?v=20';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=19').then(r => r.json()), fetch('data/starter.json?v=19').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=20').then(r => r.json()), fetch('data/starter.json?v=20').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -286,10 +286,9 @@ function renderWorkout() {
         ${cueBlock('u', 'start', { ...u, t: 'ex' })}
         ${cueBlock('u', 'end', { ...u, t: 'ex' })}
       </div>` : `
-      ${d.steps.length > 1 ? `<div class="row between" style="margin-top:10px"><span class="small muted">${S.selMode ? `${S.sel.size} selected` : 'Steps'}</span><button class="btn sm" data-act="sel-toggle">${S.selMode ? 'Cancel' : `${icon('check', 15)} Select`}</button></div>` : ''}
       <div id="steps" class="${S.selMode ? 'selecting' : ''}">${d.steps.map((s, i) => stepWrap(d.steps, s, i)).join('') || '<div class="empty card mt">No exercises yet. Add one to begin.</div>'}</div>
-      ${S.selMode ? `<div class="selbar"><button class="btn grow" data-act="sel-dup" ${S.sel.size ? '' : 'disabled'}>${icon('copy', 17)} Duplicate</button><button class="btn primary grow" data-act="sel-loop" ${S.sel.size ? '' : 'disabled'}>${icon('repeat', 17)} Loop</button></div>`
-        : d.steps.length > 1 ? '<p class="tiny dim" style="margin:6px 2px 0">Hold a step to drag it. Tap + between steps to add one there. Tap Select to duplicate or loop a group.</p>' : ''}
+      ${S.selMode ? `<div class="selbar"><span class="small" style="align-self:center;min-width:64px;text-align:center"><b>${S.sel.size}</b> picked</span><button class="btn grow" data-act="sel-dup" ${S.sel.size ? '' : 'disabled'}>${icon('copy', 17)} Duplicate</button><button class="btn primary grow" data-act="sel-loop" ${S.sel.size ? '' : 'disabled'}>${icon('repeat', 17)} Loop</button><button class="btn" data-act="sel-toggle" aria-label="Cancel">${icon('x', 17)}</button></div>`
+        : d.steps.length > 1 ? '<p class="tiny dim" style="margin:6px 2px 0">Drag the dots to reorder. Hold a step to pick steps to duplicate or loop. Tap + between steps to add one there.</p>' : ''}
       <div class="row mt"><button class="btn ghost-o grow" data-act="add-ex" data-arg="end">${icon('plus', 18)} Add exercise</button><button class="btn grow" data-act="add-rest" data-arg="end">${icon('plus', 18)} Add rest</button></div>`}
     <div class="item mt" style="border-top:1px solid var(--line)"><span class="grow"><b>Loop</b><br><span class="small muted">Repeat the whole workout</span></span><b style="margin-right:8px">×${d.loops}</b>
       <span class="stepper"><button data-act="loop" data-arg="-1">${icon('minus', 18)}</button><button data-act="loop" data-arg="1">${icon('plus', 18)}</button></span></div>
@@ -387,7 +386,12 @@ function enableStepDrag() {
     const sw = target.closest('.sw'); if (!sw || target.closest('.ins')) return;
     start = { x, y };
     cancelWait();
-    timer = setTimeout(() => { timer = null; begin(sw, start.y); }, target.closest('.grip') ? 0 : 380);
+    if (target.closest('.grip')) { timer = setTimeout(() => { timer = null; begin(sw, start.y); }, 0); return; }
+    timer = setTimeout(() => {   // held still: start picking steps, with this one ticked
+      timer = null; blockClick = true; setTimeout(() => { blockClick = false; }, 600);
+      navigator.vibrate?.(15);
+      S.selMode = true; S.sel = new Set([+sw.dataset.i]); renderWorkout();
+    }, 450);
   }
   function maybeCancel(x, y) {   // moved before the hold finished: they're scrolling
     if (timer && start && Math.hypot(x - start.x, y - start.y) > 8) cancelWait();
@@ -984,7 +988,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '19';   // keep in step with the ?v= numbers
+const VERSION = '20';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
