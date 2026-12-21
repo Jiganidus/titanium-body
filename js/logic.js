@@ -103,6 +103,19 @@ export function formFor(count) {
 }
 
 /** Turn a recipe into the flat list of steps the player runs. */
+/** Steps that share a `blk` id and sit next to each other form a loop block, repeated `blkN` times. */
+export function expandBlocks(steps) {
+  const out = [];
+  for (let i = 0; i < steps.length;) {
+    const s = steps[i];
+    if (!s.blk) { out.push({ ...s }); i++; continue; }
+    let j = i; while (j < steps.length && steps[j].blk === s.blk) j++;
+    const n = Math.max(1, +s.blkN || 1), block = steps.slice(i, j);
+    for (let k = 1; k <= n; k++) block.forEach(b => out.push({ ...b, label: n > 1 ? `Set ${k} of ${n}` : b.label }));
+    i = j;
+  }
+  return out.map(({ blk, blkN, ...rest }) => rest);
+}
 export function expandRecipe(r) {
   let base;
   if (r.mode === 'uniform') {
@@ -115,7 +128,7 @@ export function expandRecipe(r) {
                   snd_start: u.snd_start, snd_end: u.snd_end, label: `Interval ${i + 1} of ${count}` });
       if (+u.rest > 0) base.push({ t: 'rest', name: 'Rest', secs: +u.rest, cmd_start: '', cmd_end: '' });
     }
-  } else base = (r.steps || []).map(s => ({ ...s }));
+  } else base = expandBlocks(r.steps || []);
   const loops = Math.max(1, +r.loops || 1);
   const out = [];
   for (let l = 0; l < loops; l++) base.forEach(s => out.push({ ...s, round: l + 1, rounds: loops }));

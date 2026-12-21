@@ -317,3 +317,21 @@ input.reps { width: 64px; flex: none; text-align: center; padding: 8px 6px; }
 #steps.dragging .sw.lifted { transition: none; z-index: 5; }
 #steps.dragging .sw.lifted .step { box-shadow: 0 10px 26px #000c, 0 0 0 2px var(--orange); transform: scale(1.02); }
 #steps.dragging .ins { visibility: hidden; }
+
+/* workout editor: select, duplicate and loop blocks */
+.btn.sm { padding: 6px 12px; font-size: 13px; min-height: 0; border-radius: 9px; }
+.stepper.sm button { width: 30px; height: 28px; }
+.stepper.sm b { display: grid; place-items: center; min-width: 34px; font-size: 14px; background: #1d2025; }
+.sw.inblk { border-left: 3px solid var(--orange); padding-left: 8px; margin-left: 2px; background: rgba(var(--acc-rgb), .06); }
+.sw.blkfirst { border-top-left-radius: 10px; border-top-right-radius: 10px; padding-top: 6px; margin-top: 8px; }
+.sw.blklast { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; padding-bottom: 6px; }
+.blkhead { display: flex; align-items: center; gap: 8px; padding: 2px 6px 8px 2px; font-size: 13px; font-weight: 700; color: var(--orange); }
+.blkhead svg { vertical-align: -3px; }
+.gap8 { height: 8px; }
+.tick { width: 24px; height: 24px; flex: none; border-radius: 7px; border: 2px solid var(--line2); display: grid; place-items: center; }
+.tick.on { background: var(--orange); border-color: var(--orange); color: #fff; }
+#steps.selecting .sw { cursor: pointer; }
+.sw.picked .step { outline: 2px solid var(--orange); outline-offset: 1px; }
+.selbar { position: sticky; bottom: 10px; z-index: 6; display: flex; gap: 10px; margin-top: 10px; padding: 8px; border-radius: 14px; background: #15171bee; box-shadow: 0 6px 20px #000c; }
+.btn[disabled] { opacity: .45; pointer-events: none; }
+#steps.selecting .grip { display: none; }
