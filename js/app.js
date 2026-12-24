@@ -1,8 +1,8 @@
-import * as db from './db.js?v=26';
-import { icon, ICON_CHOICES } from './icons.js?v=26';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=26';
-import { Player } from './player.js?v=26';
-import * as voice from './voice.js?v=26';
+import * as db from './db.js?v=27';
+import { icon, ICON_CHOICES } from './icons.js?v=27';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=27';
+import { Player } from './player.js?v=27';
+import * as voice from './voice.js?v=27';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=26').then(r => r.json()), fetch('data/starter.json?v=26').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=27').then(r => r.json()), fetch('data/starter.json?v=27').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -472,7 +472,7 @@ function defaultSpeech(s, which = 'start') {
   if (which === 'end') return '';
   if (s.t === 'rest') return 'Rest.';
   const e = exInfo(s.ex), name = stepName(s);
-  return e?.how ? `${name}. ${e.how}` : `${name}.`;
+  return e?.how && voice.voiceSettings().tips === true ? `${name}. ${e.how}` : `${name}.`;
 }
 function cueSays(s, which) {
   if (s['audio_' + which]) return 'Plays your recording';
@@ -1073,6 +1073,7 @@ function renderSettings() {
       ${toggleRow('recorded', 'Play my recordings when there are some', vs.recorded)}
       ${toggleRow('beeps', 'Sound effects and count-in beeps', vs.beeps)}
       ${toggleRow('nextUp', 'Say “Next up …” before each step changes', vs.nextUp !== false)}
+      ${toggleRow('tips', 'Read out how to do each exercise (otherwise just its name)', vs.tips === true)}
       <div class="field mt"><label>Count-in beeps at the end of each step</label><div class="seg"><button data-act="st-count" data-arg="5" class="${+vs.countIn !== 3 ? 'on' : ''}">From 5</button><button data-act="st-count" data-arg="3" class="${+vs.countIn === 3 ? 'on' : ''}">From 3</button></div></div>
       <div class="field mt"><label>Coach's voice</label><select id="st-natural"><option value="">Phone's built-in voice</option>${voice.NATURAL_VOICES.map(v => `<option value="${v.id}" ${vs.natural === v.id ? 'selected' : ''}>${esc(v.name)} (natural)</option>`).join('')}</select>
         <div id="nv-status" class="mt"></div></div>
@@ -1109,7 +1110,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '26';   // keep in step with the ?v= numbers
+const VERSION = '27';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
@@ -1456,7 +1457,7 @@ const A = {
   'st-toggle'(key) { saveVoice({ [key]: !voice.voiceSettings()[key] }); renderSettings(); },
   async 'st-accent'(k) { applyAccent(k); renderSettings(); await saveProfile({ settings: { ...(S.profile.settings || {}), accent: k } }).catch(() => { }); },
   'st-count'(n) { saveVoice({ countIn: +n }); renderSettings(); },
-  'st-test'() { voice.unlockAudio(); setTimeout(() => { voice.sfx('beep', true); setTimeout(() => voice.speak('Pull-ups. Grab the bar with your palms facing forward. Next up, dips.'), 380); }, 120); },
+  'st-test'() { voice.unlockAudio(); setTimeout(() => { voice.sfx('beep', true); setTimeout(() => voice.speak(voice.voiceSettings().tips === true ? 'Pull-ups. Grab the bar with your palms facing forward. Next up, dips.' : 'Pull-ups. Next up, dips.'), 380); }, 120); },
   async 'st-reset'() { if (!(await confirmBox('Delete all test data on this device?', 'Delete', true))) return; localStorage.clear(); location.reload(); },
   start() { startWorkout(); },
   'p-pause'() { P?.togglePause(); },
