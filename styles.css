@@ -404,3 +404,28 @@ input.reps { -moz-appearance: textfield; }
 .ev-sub { margin: 4px 0; }
 
 .ev-new.avatar-stage { width: 100%; max-width: none; margin: 0; }
+
+/* ---------- player layout 2 ---------- */
+.p2head { text-align: center; margin: 14px 0 10px; }
+.p2sub { font-size: 14px; color: var(--mid); letter-spacing: .03em; }
+.p2name { font-family: var(--head, inherit); font-size: 34px; font-weight: 800; line-height: 1.1; margin-top: 2px; text-transform: uppercase; }
+.p2times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.p2times > div { background: #1b1e23; border: 1px solid var(--line2); border-radius: 14px; padding: 8px; text-align: center; }
+.p2times b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.p2times span { font-size: 11px; color: var(--mid); text-transform: uppercase; letter-spacing: .05em; }
+.histcard { margin-top: 10px; background: #15171b; border: 1px solid var(--line2); border-radius: 14px; padding: 10px 12px; }
+.hlabel { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mid); }
+table.hist { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 15px; }
+table.hist th { font-size: 11px; color: var(--mid); font-weight: 700; text-align: right; padding: 2px 0; }
+table.hist td { padding: 3px 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+table.hist td:first-child, table.hist th:first-child { text-align: left; font-weight: 400; color: var(--text, #fff); }
+table.hist th + th, table.hist td + td { width: 64px; }
+.ring.sm { width: min(52vw, 190px); margin: 12px auto 8px; }
+.p2log { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.p2log label { flex: 1; font-size: 13px; color: var(--mid); }
+.p2log input.reps { width: 70px; font-size: 18px; text-align: center; }
+.layouts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.layouts button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 14px; border: 1px solid var(--line2); background: #15171b; text-align: center; }
+.layouts button span { font-size: 11px; color: var(--mid); }
+.layouts button.on { border: 2px solid var(--orange); }
+#p2-note, .sheet textarea { width: 100%; box-sizing: border-box; }

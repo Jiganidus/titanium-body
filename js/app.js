@@ -1,8 +1,8 @@
-import * as db from './db.js?v=27';
-import { icon, ICON_CHOICES } from './icons.js?v=27';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=27';
-import { Player } from './player.js?v=27';
-import * as voice from './voice.js?v=27';
+import * as db from './db.js?v=28';
+import { icon, ICON_CHOICES } from './icons.js?v=28';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=28';
+import { Player } from './player.js?v=28';
+import * as voice from './voice.js?v=28';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=27').then(r => r.json()), fetch('data/starter.json?v=27').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=28').then(r => r.json()), fetch('data/starter.json?v=28').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -891,6 +891,7 @@ function renderCompletion() {
           <span class="gtot">${mine ? repsCell(g, d) : `<b class="reps-ro">${groupReps(g, d).n ?? ''}</b>`}</span></div>`).join('')}
         ${mine ? '<p class="tiny dim mt">Type the reps for each set under Step by step and the totals add themselves up. Or type a total here if you didn\'t count each set.</p>' : ''}
       </div>
+      ${mine || d.note ? `<div class="card mt"><div class="card-h"><span class="grow">Notes</span></div>${mine ? `<textarea id="c-note" rows="3" maxlength="1000" placeholder="How did it feel? Anything to remember next time…">${esc(d.note || '')}</textarea>` : `<p class="small" style="white-space:pre-wrap">${esc(d.note)}</p>`}</div>` : ''}
       <div class="card mt"><div class="card-h"><span class="grow">Step by step</span><span class="tiny" style="color:#4a4d55;font-weight:700;width:${mine ? 112 : 74}px;text-align:right">TIME${' '}&nbsp; REPS</span></div>
         ${d.steps.map((x, i) => {
           const g = gOf.get(i), rest = x.t === 'rest';
@@ -916,6 +917,8 @@ function renderCompletion() {
     <div class="plate"><div class="head" style="font-size:26px;line-height:1.1">${esc(c.recipe_name || 'Workout')}</div>
       <div class="muted small" style="margin-top:4px">${mine ? '' : `${esc(who?.name || '')} · `}${c.build_name ? `${esc(c.build_name)} · ` : ''}${when}</div></div>
     ${body}</div>`;
+  const cn = document.getElementById('c-note');
+  if (cn) cn.addEventListener('change', () => { const v = cn.value.trim(); c.detail = { ...c.detail }; if (v) c.detail.note = v; else delete c.detail.note; persistReps(c); });
   $app.querySelectorAll('input[data-rep], input[data-srep]').forEach(inp => {
     inp.addEventListener('change', () => saveReps(c, inp));
     inp.addEventListener('keydown', e => {   // Enter / Next jumps to the next set's box
@@ -938,7 +941,7 @@ async function saveReps(c, inp) {
 async function persistReps(c) {
   clearTimeout(c._repT);
   c._repT = setTimeout(async () => {   // a few boxes typed quickly = one save
-    try { const saved = await db.updateCompletion(c.id, { detail: c.detail }); if (saved?.detail) c.detail = saved.detail; toast('Reps saved.', 1200); }
+    try { const saved = await db.updateCompletion(c.id, { detail: c.detail }); if (saved?.detail) c.detail = saved.detail; toast('Saved.', 1200); }
     catch (e) { toast('Could not save: ' + e.message); }
   }, 500);
 }
@@ -1068,6 +1071,11 @@ function renderSettings() {
     <div class="card mt"><div class="card-h">Colour</div>
       <div class="swatches">${ACCENTS.map(([k, n, hex]) => `<button class="swatch ${accent() === k ? 'on' : ''}" data-act="st-accent" data-arg="${k}"><i style="background:${hex};color:${hex}"></i>${n}</button>`).join('')}</div>
       <p class="tiny muted" style="margin:8px 2px 0">Changes buttons, highlights, the timer ring and the calendar.</p></div>
+    <div class="card mt"><div class="card-h">Workout screen</div>
+      <div class="layouts">
+        <button data-act="st-layout" data-arg="1" class="${playerLayout() === 1 ? 'on' : ''}">${icon('image', 22)}<b>1 · Picture</b><span>Big exercise picture</span></button>
+        <button data-act="st-layout" data-arg="2" class="${playerLayout() === 2 ? 'on' : ''}">${icon('chart', 22)}<b>2 · Stats</b><span>Times, historical stats, log reps &amp; notes</span></button>
+      </div></div>
     <div class="card mt"><div class="card-h">Voice & sounds</div>
       ${toggleRow('tts', 'Read commands out loud', vs.tts)}
       ${toggleRow('recorded', 'Play my recordings when there are some', vs.recorded)}
@@ -1110,14 +1118,14 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '27';   // keep in step with the ?v= numbers
+const VERSION = '28';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
   if (!steps.length) { toast('This workout has no exercises yet.'); S.draft = clone(r); return go('workout'); }
   voice.unlockAudio();
   const b = activeBuild();
-  run = { recipe: r, build: b, steps, total: steps.reduce((a, s) => a + +s.secs, 0), before: myDone().length };
+  run = { recipe: r, build: b, steps, total: steps.reduce((a, s) => a + +s.secs, 0), before: myDone().length, live: { sreps: {}, note: '' } };
   const el = document.createElement('div'); el.className = 'player'; el.id = 'player';
   document.body.appendChild(el);
   el.addEventListener('click', handleClick);
@@ -1146,6 +1154,7 @@ function drawPlayer(p) {
   }
   if (p.phase === 'done') return;
   const s = p.step, key = `s${p.i}:${p.paused}`;
+  if (playerLayout() === 2) return drawPlayer2(p, s, key);
   const imgs = s.t === 'ex' ? exImgs(s.ex) : [];
   if (key !== lastKey) {
     lastKey = key; flip = 0; flipT = performance.now();
@@ -1199,6 +1208,82 @@ async function finishWorkout(p) {
     ${saved ? `<button class="btn block mt2" data-act="p-detail" data-arg="${saved.id}">${icon('chart', 18)} See details &amp; log reps</button>` : ''}
     <button class="btn primary block mt" data-act="p-close">Back to home</button></div>`;
 }
+function playerLayout() { return +(S.profile?.settings?.layout) === 2 ? 2 : 1; }
+const stepKeyOf = st => st.ex || stepName(st);
+const sameEx = (st, x) => x.t === 'ex' && (st.ex ? x.ex === st.ex : x.n === stepName(st));
+const shortDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+/** Which set of its exercise step i is (1-based), and how many sets of it the workout has. */
+function setOf(steps, i) {
+  const st = steps[i], all = steps.map((x, k) => (x.t !== 'rest' && stepKeyOf(x) === stepKeyOf(st) ? k : -1)).filter(k => k >= 0);
+  return { set: all.indexOf(i) + 1, of: all.length };
+}
+/** Historical stats for step i: the last 3 finished runs of THIS workout that had this exercise.
+ *  Set k is matched to the k-th time the exercise appears in that run, so warm-ups in other workouts never mix in. */
+function historyFor(steps, i, recipeId = run?.recipe?.id) {
+  const st = steps[i]; if (!st || st.t === 'rest' || !recipeId) return { rows: [], note: null };
+  const { set } = setOf(steps, i);
+  const past = S.mine.filter(c => c.recipe_id === recipeId && c.detail?.steps && c.id !== S.currentRunId)
+    .sort((a, b) => (b.finished_at || b.day || '').localeCompare(a.finished_at || a.day || ''));
+  const rows = []; let note = null;
+  for (const c of past) {
+    const d = c.detail, idx = d.steps.map((x, k) => (sameEx(st, x) ? k : -1)).filter(k => k >= 0);
+    if (!idx.length) continue;
+    const k = idx[set - 1], sr = d.sreps || {};
+    const g = compGroups(d.steps).find(x => x.idx.includes(idx[0]));
+    rows.push({ day: c.day, set: k != null && sr[k] != null ? +sr[k] : null, total: g ? groupReps(g, d).n : null });
+    if (note == null && d.note) note = { day: c.day, text: d.note };
+    if (rows.length === 3) break;
+  }
+  return { rows, note };
+}
+function histCard(steps, i, label) {
+  const st = steps[i]; if (!st) return '';
+  const { set, of } = setOf(steps, i), h = historyFor(steps, i), multi = of > 1;
+  const body = !h.rows.length ? '<p class="small muted" style="margin:4px 0 0">First time doing this one in this workout.</p>'
+    : `<table class="hist"><tr><th></th>${multi ? `<th>Set ${set}</th>` : ''}<th>Total</th></tr>${h.rows.map(r => `<tr><td>${shortDay(r.day)}</td>${multi ? `<td>${r.set ?? ''}</td>` : ''}<td>${r.total ?? ''}</td></tr>`).join('')}</table>`;
+  return `<div class="histcard"><div class="row between"><span class="hlabel">Historical stats</span><span class="tiny muted">${esc(label)}</span></div>${body}
+    ${h.note ? `<p class="small muted" style="margin:6px 0 0">${icon('edit', 13)} ${shortDay(h.note.day)}: ${esc(h.note.text)}</p>` : ''}</div>`;
+}
+/** Layout 2: no picture; big name and set, workout times, historical stats, live reps + notes. */
+function drawPlayer2(p, s, key) {
+  const el = document.getElementById('player');
+  const steps = p.steps, isRest = s.t === 'rest';
+  // during a rest, look ahead to the next exercise; reps box is for the set just done
+  let ahead = p.i; if (isRest) { ahead = steps.findIndex((x, k) => k > p.i && x.t !== 'rest'); }
+  let logIdx = p.i; if (isRest) { logIdx = -1; for (let k = p.i - 1; k >= 0; k--) if (steps[k].t !== 'rest') { logIdx = k; break; } }
+  if (key !== lastKey) {
+    lastKey = key;
+    const head = isRest ? `<div class="p2sub">Rest</div><div class="p2name">Breathe</div>`
+      : (() => { const so = setOf(steps, p.i), exIdx = steps.slice(0, p.i + 1).filter(x => x.t !== 'rest').length, exTotal = steps.filter(x => x.t !== 'rest').length;
+          return `<div class="p2sub">${so.of > 1 ? `Set ${so.set} of ${so.of}` : `Exercise ${exIdx} of ${exTotal}`}</div><div class="p2name">${esc(stepName(s))}</div>`; })();
+    const nx = p.next;
+    const logSt = steps[logIdx], logSo = logIdx >= 0 ? setOf(steps, logIdx) : null;
+    el.innerHTML = `<div class="inner p2">
+      <div class="row between"><span class="small muted ellipsis">${esc(run.recipe.name)} · Step ${p.i + 1} of ${steps.length}</span>
+        <button class="btn" data-act="p-quit">${icon('x', 18)} Quit</button></div>
+      <div class="p2head">${head}${p.paused ? '<div class="small orange">PAUSED</div>' : ''}</div>
+      <div class="p2times"><div><b id="p2-so">0:00</b><span>time so far</span></div><div><b id="p2-left">0:00</b><span>time left</span></div></div>
+      ${ahead >= 0 ? histCard(steps, ahead, isRest ? `Up next: ${stepName(steps[ahead])}` : '') : ''}
+      <div class="ring sm"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#2a2e34" stroke-width="7"/><circle id="p-arc" cx="50" cy="50" r="44" fill="none" style="stroke:${isRest ? '#c3c8ce' : 'var(--orange)'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg>
+        <div class="t"><b id="p-time">${fmt(p.remaining())}</b><span>REMAINING</span></div></div>
+      ${logSt ? `<div class="p2log"><label for="p2-reps">${isRest ? `Reps · ${esc(stepName(logSt))}${logSo.of > 1 ? ` set ${logSo.set}` : ''}` : 'Reps this set'}</label>
+        <input id="p2-reps" class="reps" type="number" inputmode="numeric" min="0" max="9999" placeholder="—" value="${run.live.sreps[logIdx] ?? ''}" data-i="${logIdx}">
+        <button class="btn sm" data-act="p-note">${icon('edit', 15)} ${run.live.note ? 'Edit note' : 'Note'}</button></div>` : ''}
+      <div class="upnext">${icon('rest', 20)}<span class="grow ellipsis">${nx ? `Up next: ${esc(nx.t === 'rest' ? 'Rest' : stepName(nx))} · ${fmt(nx.secs)}` : 'Last one. Finish strong!'}</span></div>
+      <div class="controls"><button class="knob" data-act="p-back" aria-label="Back">${icon('prev', 22)}</button>
+        <button class="big" data-act="p-pause" aria-label="${p.paused ? 'Resume' : 'Pause'}">${icon(p.paused ? 'play' : 'pause', 34)}</button>
+        <button class="knob" data-act="p-skip" aria-label="Skip">${icon('next', 22)}</button></div>
+      ${p.skippedExercise ? '<p class="small orange" style="text-align:center">You skipped an exercise, so this workout won\'t count towards your streak.</p>' : ''}
+    </div>`;
+    const inp = document.getElementById('p2-reps');
+    if (inp) inp.addEventListener('input', () => { const n = repNum(inp.value); if (n == null) delete run.live.sreps[inp.dataset.i]; else run.live.sreps[inp.dataset.i] = n; });
+  }
+  const before = steps.slice(0, p.i).reduce((a, x) => a + +x.secs, 0);
+  const so = Math.max(0, Math.min(run.total, before + (+s.secs - p.remaining())));
+  const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  set('p-time', fmt(Math.ceil(p.remaining()))); set('p2-so', fmt(Math.floor(so))); set('p2-left', fmt(Math.ceil(run.total - so)));
+  const a = document.getElementById('p-arc'); if (a) a.setAttribute('stroke-dashoffset', String(276.5 * (1 - p.remaining() / s.secs)));
+}
 /** What gets saved with a finished workout: every exercise and rest as it was done, plus timings. */
 function runDetail(p) {
   const skipped = p?.skipped || new Set();
@@ -1211,7 +1296,8 @@ function runDetail(p) {
   });
   const wall = p?.startedWall ? Math.round((Date.now() - p.startedWall) / 1000) : run.total;
   return { v: 1, started_at: p?.startedWall ? new Date(p.startedWall).toISOString() : null, elapsed: wall,
-    paused: Math.round((p?.pausedMs || 0) / 1000), rounds: run.steps[0]?.rounds || 1, steps, reps: {} };
+    paused: Math.round((p?.pausedMs || 0) / 1000), rounds: run.steps[0]?.rounds || 1, steps, reps: {},
+    sreps: { ...(run.live?.sreps || {}) }, ...(run.live?.note?.trim() ? { note: run.live.note.trim() } : {}) };
 }
 function closePlayer() { P?.stop(); P = null; run = null; lastKey = ''; document.getElementById('player')?.remove(); render(); }
 
@@ -1471,6 +1557,18 @@ const A = {
   'p-close'() { closePlayer(); },
   'p-novoice'() { voiceSkip?.(); },
   'st-nv-get'() { voice.unlockAudio(); voice.loadNatural(voice.voiceSettings().natural, VERSION).then(() => voice.speak("Hi, I'm your coach. Let's get to work.")).catch(() => { }); drawNaturalStatus(); },
+  'p-note'() {
+    const wasPaused = P && !P.paused && P.phase !== 'countdown'; if (wasPaused) P.togglePause();
+    const ov = document.createElement('div'); ov.className = 'sheet-bg'; ov.style.zIndex = '130';
+    ov.innerHTML = `<div class="sheet"><div class="card-h">Note for this workout</div>
+      <textarea id="p2-note" rows="5" maxlength="1000" placeholder="How did it feel? Anything to remember next time…">${esc(run.live.note)}</textarea>
+      <button class="btn primary block mt" data-ev="done">Done</button></div>`;
+    document.body.appendChild(ov);
+    const ta = ov.querySelector('textarea'); ta.focus();
+    const close = () => { run.live.note = ta.value; ov.remove(); lastKey = ''; if (wasPaused) P.togglePause(); else drawPlayer(P); };
+    ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-ev=done]')) close(); });
+  },
+  'st-layout'(n) { saveProfile({ settings: { ...(S.profile.settings || {}), layout: +n } }).then(renderSettings).catch(e => toast(e.message)); },
   'evolve-replay'() { const f = formFor(myDone().length).index; if (f > 0) playEvolution(S.profile.sex, f - 1, f); },
   'st-nv-test'() { voice.unlockAudio(); voice.speak('Next up, push-ups. Thirty seconds. Keep your body in one straight line.'); },
   'p-detail'(id) { closePlayer(); A['open-comp'](id); },
@@ -1557,4 +1655,4 @@ async function handleSharedRecipe() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
 
-window.__tb = { S, db, A, playEvolution };
+window.__tb = { S, db, A, playEvolution, historyFor, setOf, get run() { return run; }, get P() { return P; } };
