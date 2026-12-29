@@ -421,8 +421,8 @@ table.hist td { padding: 3px 0; text-align: right; font-variant-numeric: tabular
 table.hist td:first-child, table.hist th:first-child { text-align: left; font-weight: 400; color: var(--text, #fff); }
 table.hist th + th, table.hist td + td { width: 64px; }
 .ring.sm { width: min(52vw, 190px); margin: 12px auto 8px; }
-.p2log { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
-.p2log label { flex: 1; font-size: 13px; color: var(--mid); }
+.p2log { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin: 0 0 10px; }
+.p2log .p2loglbl { flex: 0 0 100%; text-align: center; font-size: 13px; color: var(--mid); }
 .p2log input.reps { width: 70px; font-size: 18px; text-align: center; }
 .layouts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .layouts button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 14px; border: 1px solid var(--line2); background: #15171b; text-align: center; }

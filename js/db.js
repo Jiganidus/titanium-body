@@ -1,5 +1,5 @@
 // Data layer. Uses Supabase when config.js has keys; otherwise a local (this-device-only) store for testing.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=28';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=29';
 
 export const MODE = SUPABASE_URL ? 'remote' : 'local';
 let sb = null;

@@ -32,7 +32,7 @@ export const SFX = [
   ['beep', 'Beep'], ['double', 'Double beep'], ['low', 'Low beep'], ['chirp', 'Rising chirp'],
   ['bell', 'Bell'], ['whistle', 'Whistle'], ['breath', 'Breathing (plays through the rest)'], ['none', 'No sound'],
 ];
-export const DEFAULT_SFX = { ex: { start: 'beep', end: 'low' }, rest: { start: 'breath', end: 'none' } };
+export const DEFAULT_SFX = { ex: { start: 'beep', end: 'low' }, rest: { start: 'none', end: 'none' } };
 function tone(freq, start, dur, vol = 0.28, type = 'sine', toFreq = null) {
   const t = ctx.currentTime + start;
   const o = ctx.createOscillator(), g = ctx.createGain();

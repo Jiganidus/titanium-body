@@ -1,8 +1,8 @@
-import * as db from './db.js?v=28';
-import { icon, ICON_CHOICES } from './icons.js?v=28';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=28';
-import { Player } from './player.js?v=28';
-import * as voice from './voice.js?v=28';
+import * as db from './db.js?v=29';
+import { icon, ICON_CHOICES } from './icons.js?v=29';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=29';
+import { Player } from './player.js?v=29';
+import * as voice from './voice.js?v=29';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=28').then(r => r.json()), fetch('data/starter.json?v=28').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=29').then(r => r.json()), fetch('data/starter.json?v=29').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -1118,7 +1118,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '28';   // keep in step with the ?v= numbers
+const VERSION = '29';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
@@ -1253,6 +1253,7 @@ function drawPlayer2(p, s, key) {
   let logIdx = p.i; if (isRest) { logIdx = -1; for (let k = p.i - 1; k >= 0; k--) if (steps[k].t !== 'rest') { logIdx = k; break; } }
   if (key !== lastKey) {
     lastKey = key;
+    const fo = document.activeElement?.id === 'p2-reps' ? document.activeElement : null, foI = fo?.dataset.i;
     const head = isRest ? `<div class="p2sub">Rest</div><div class="p2name">Breathe</div>`
       : (() => { const so = setOf(steps, p.i), exIdx = steps.slice(0, p.i + 1).filter(x => x.t !== 'rest').length, exTotal = steps.filter(x => x.t !== 'rest').length;
           return `<div class="p2sub">${so.of > 1 ? `Set ${so.set} of ${so.of}` : `Exercise ${exIdx} of ${exTotal}`}</div><div class="p2name">${esc(stepName(s))}</div>`; })();
@@ -1266,7 +1267,7 @@ function drawPlayer2(p, s, key) {
       ${ahead >= 0 ? histCard(steps, ahead, isRest ? `Up next: ${stepName(steps[ahead])}` : '') : ''}
       <div class="ring sm"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#2a2e34" stroke-width="7"/><circle id="p-arc" cx="50" cy="50" r="44" fill="none" style="stroke:${isRest ? '#c3c8ce' : 'var(--orange)'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg>
         <div class="t"><b id="p-time">${fmt(p.remaining())}</b><span>REMAINING</span></div></div>
-      ${logSt ? `<div class="p2log"><label for="p2-reps">${isRest ? `Reps · ${esc(stepName(logSt))}${logSo.of > 1 ? ` set ${logSo.set}` : ''}` : 'Reps this set'}</label>
+      ${logSt ? `<div class="p2log"><label for="p2-reps" class="p2loglbl">${isRest ? `Reps · ${esc(stepName(logSt))}${logSo.of > 1 ? ` set ${logSo.set}` : ''}` : 'Reps this set'}</label>
         <input id="p2-reps" class="reps" type="number" inputmode="numeric" min="0" max="9999" placeholder="—" value="${run.live.sreps[logIdx] ?? ''}" data-i="${logIdx}">
         <button class="btn sm" data-act="p-note">${icon('edit', 15)} ${run.live.note ? 'Edit note' : 'Note'}</button></div>` : ''}
       <div class="upnext">${icon('rest', 20)}<span class="grow ellipsis">${nx ? `Up next: ${esc(nx.t === 'rest' ? 'Rest' : stepName(nx))} · ${fmt(nx.secs)}` : 'Last one. Finish strong!'}</span></div>
@@ -1277,6 +1278,7 @@ function drawPlayer2(p, s, key) {
     </div>`;
     const inp = document.getElementById('p2-reps');
     if (inp) inp.addEventListener('input', () => { const n = repNum(inp.value); if (n == null) delete run.live.sreps[inp.dataset.i]; else run.live.sreps[inp.dataset.i] = n; });
+    if (inp && foI != null && inp.dataset.i === foI) { inp.focus({ preventScroll: true }); const v = inp.value; inp.value = ''; inp.value = v; }   // still the same set (exercise -> its rest): keep typing, cursor at the end
   }
   const before = steps.slice(0, p.i).reduce((a, x) => a + +x.secs, 0);
   const so = Math.max(0, Math.min(run.total, before + (+s.secs - p.remaining())));
