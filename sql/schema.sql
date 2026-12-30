@@ -180,7 +180,7 @@ drop policy if exists g_sel on tb_groups;     create policy g_sel on tb_groups f
 drop policy if exists gm_sel on tb_group_members; create policy gm_sel on tb_group_members for select to authenticated using (group_id in (select tb_my_group_ids()));
 drop policy if exists gm_del on tb_group_members; create policy gm_del on tb_group_members for delete to authenticated using (user_id = auth.uid());
 
-grant execute on function tb_create_group(text), tb_join_group(text) to authenticated;
+grant execute on function tb_create_group(text), tb_join_group(text), tb_my_group_ids(), tb_peer_ids() to authenticated;
 grant select, insert, update, delete on tb_profiles, tb_exercises, tb_recipes, tb_builds, tb_completions, tb_weighins, tb_groups, tb_group_members to authenticated;
 
 -- ---------------------------------------------------------------- storage for voice clips and exercise photos
