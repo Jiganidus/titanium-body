@@ -1,5 +1,6 @@
 // Small outline icon set (24x24, stroke = currentColor).
 const P = {
+  expand: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>',
   repeat: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
   dumbbells: '<path d="M8.5 12h7"/><rect x="5" y="7" width="3.5" height="10" rx="1"/><rect x="15.5" y="7" width="3.5" height="10" rx="1"/><rect x="2" y="9.25" width="3" height="5.5" rx="1"/><rect x="19" y="9.25" width="3" height="5.5" rx="1"/>',
   dumbbell: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',

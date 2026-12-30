@@ -429,3 +429,16 @@ table.hist th + th, table.hist td + td { width: 64px; }
 .layouts button span { font-size: 11px; color: var(--mid); }
 .layouts button.on { border: 2px solid var(--orange); }
 #p2-note, .sheet textarea { width: 100%; box-sizing: border-box; }
+
+.histcard.roll { position: relative; padding-bottom: 8px; }
+.roller { height: 168px; overflow-y: auto; margin-top: 6px; scroll-snap-type: y mandatory; overscroll-behavior: contain; position: relative; }
+.rrow { display: flex; justify-content: space-between; gap: 10px; align-items: center; height: 33px; padding: 0 44px 0 8px; border-radius: 8px; scroll-snap-align: start; font-size: 15px; }
+.rrow b { font-variant-numeric: tabular-nums; min-width: 28px; text-align: right; }
+.rrow.now { background: rgba(var(--acc-rgb), .16); color: #fff; }
+.rrow .dim, .fulltab .dim { color: var(--mid); font-size: 13px; }
+.zoombtn { position: absolute; right: 8px; bottom: 8px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #23262c; border: 1px solid var(--line2); color: #fff; }
+.sheet.full { max-height: 86dvh; }
+table.fulltab td, table.fulltab th { padding: 6px 0; }
+table.fulltab th + th, table.fulltab td + td { width: 56px; }
+table.fulltab tr.now td { color: var(--orange); }
+table.fulltab tr.tot td { border-top: 1px solid var(--line2); font-weight: 800; }

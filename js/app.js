@@ -1,8 +1,8 @@
-import * as db from './db.js?v=29';
-import { icon, ICON_CHOICES } from './icons.js?v=29';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=29';
-import { Player } from './player.js?v=29';
-import * as voice from './voice.js?v=29';
+import * as db from './db.js?v=30';
+import { icon, ICON_CHOICES } from './icons.js?v=30';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=30';
+import { Player } from './player.js?v=30';
+import * as voice from './voice.js?v=30';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=29').then(r => r.json()), fetch('data/starter.json?v=29').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=30').then(r => r.json()), fetch('data/starter.json?v=30').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -1118,7 +1118,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '29';   // keep in step with the ?v= numbers
+const VERSION = '30';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
@@ -1236,6 +1236,28 @@ function historyFor(steps, i, recipeId = run?.recipe?.id) {
   }
   return { rows, note };
 }
+/** Last finished run of this workout, lined up with today's exercises: one row per exercise step. */
+function lastRunRows(steps, recipeId = run?.recipe?.id) {
+  const last = S.mine.filter(c => c.recipe_id === recipeId && c.detail?.steps)
+    .sort((a, b) => (b.finished_at || b.day || '').localeCompare(a.finished_at || a.day || ''))[0];
+  if (!last) return { last: null, rows: [] };
+  const d = last.detail, sr = d.sreps || {}, rows = []; let n = 0;
+  steps.forEach((st, i) => {
+    if (st.t === 'rest') return; n++;
+    const { set, of } = setOf(steps, i);
+    const idx = d.steps.map((x, k) => (sameEx(st, x) ? k : -1)).filter(k => k >= 0), k = idx[set - 1];
+    rows.push({ i, n, name: stepName(st), set, of, last: k != null && sr[k] != null ? +sr[k] : null });
+  });
+  return { last, rows };
+}
+const rowLabel = r => `${r.n} · ${esc(r.name)}${r.of > 1 ? ` <span class="dim">set ${r.set}</span>` : ''}`;
+function rollCard(steps, from, label) {
+  const { last, rows } = lastRunRows(steps);
+  if (!last) return `<div class="histcard"><span class="hlabel">Last time</span><p class="small muted" style="margin:4px 0 0">First time doing this workout. Nothing to compare yet.</p></div>`;
+  return `<div class="histcard roll"><div class="row between"><span class="hlabel">Last time · ${shortDay(last.day)}</span><span class="tiny muted">${esc(label || 'reps')}</span></div>
+    <div class="roller" id="roller">${rows.map(r => `<div class="rrow ${r.i === from ? 'now' : ''}" data-ri="${r.i}"><span class="ellipsis">${rowLabel(r)}</span><b>${r.last ?? '—'}</b></div>`).join('')}</div>
+    <button class="zoombtn" data-act="p-full" aria-label="Show the whole workout">${icon('expand', 16)}</button></div>`;
+}
 function histCard(steps, i, label) {
   const st = steps[i]; if (!st) return '';
   const { set, of } = setOf(steps, i), h = historyFor(steps, i), multi = of > 1;
@@ -1264,7 +1286,7 @@ function drawPlayer2(p, s, key) {
         <button class="btn" data-act="p-quit">${icon('x', 18)} Quit</button></div>
       <div class="p2head">${head}${p.paused ? '<div class="small orange">PAUSED</div>' : ''}</div>
       <div class="p2times"><div><b id="p2-so">0:00</b><span>time so far</span></div><div><b id="p2-left">0:00</b><span>time left</span></div></div>
-      ${ahead >= 0 ? histCard(steps, ahead, isRest ? `Up next: ${stepName(steps[ahead])}` : '') : ''}
+      ${ahead >= 0 ? rollCard(steps, ahead, isRest ? `Up next: ${stepName(steps[ahead])}` : 'reps') : ''}
       <div class="ring sm"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#2a2e34" stroke-width="7"/><circle id="p-arc" cx="50" cy="50" r="44" fill="none" style="stroke:${isRest ? '#c3c8ce' : 'var(--orange)'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg>
         <div class="t"><b id="p-time">${fmt(p.remaining())}</b><span>REMAINING</span></div></div>
       ${logSt ? `<div class="p2log"><label for="p2-reps" class="p2loglbl">${isRest ? `Reps · ${esc(stepName(logSt))}${logSo.of > 1 ? ` set ${logSo.set}` : ''}` : 'Reps this set'}</label>
@@ -1278,6 +1300,8 @@ function drawPlayer2(p, s, key) {
     </div>`;
     const inp = document.getElementById('p2-reps');
     if (inp) inp.addEventListener('input', () => { const n = repNum(inp.value); if (n == null) delete run.live.sreps[inp.dataset.i]; else run.live.sreps[inp.dataset.i] = n; });
+    const rl = document.getElementById('roller'), cur = rl?.querySelector('.rrow.now');
+    if (cur) rl.scrollTop = cur.offsetTop;   // the roller starts at the exercise you're on
     if (inp && foI != null && inp.dataset.i === foI) { inp.focus({ preventScroll: true }); const v = inp.value; inp.value = ''; inp.value = v; }   // still the same set (exercise -> its rest): keep typing, cursor at the end
   }
   const before = steps.slice(0, p.i).reduce((a, x) => a + +x.secs, 0);
@@ -1559,6 +1583,20 @@ const A = {
   'p-close'() { closePlayer(); },
   'p-novoice'() { voiceSkip?.(); },
   'st-nv-get'() { voice.unlockAudio(); voice.loadNatural(voice.voiceSettings().natural, VERSION).then(() => voice.speak("Hi, I'm your coach. Let's get to work.")).catch(() => { }); drawNaturalStatus(); },
+  'p-full'() {   // whole last run next to today's, does not pause
+    const steps = run.steps, { last, rows } = lastRunRows(steps); if (!last) return;
+    const now = P?.step?.t === 'rest' ? steps.findIndex((x, k) => k > P.i && x.t !== 'rest') : P?.i;
+    const today = run.live.sreps, tl = rows.reduce((a, r) => a + (r.last || 0), 0), tt = rows.reduce((a, r) => a + (+today[r.i] || 0), 0);
+    const ov = document.createElement('div'); ov.className = 'sheet-bg'; ov.style.zIndex = '130';
+    ov.innerHTML = `<div class="sheet full"><div class="row between"><b style="font-size:16px">Last time · ${shortDay(last.day)}</b><button class="btn sm" data-ev="x" aria-label="Close">${icon('x', 16)}</button></div>
+      <table class="hist fulltab"><tr><th>Exercise</th><th>Last</th><th>Today</th></tr>
+      ${rows.map(r => `<tr class="${r.i === now ? 'now' : ''}"><td>${rowLabel(r)}${r.i === now ? ' <span class="tiny orange">now</span>' : ''}</td><td>${r.last ?? '—'}</td><td>${today[r.i] ?? ''}</td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td>${tl}</td><td>${tt || ''}</td></tr></table>
+      ${last.detail.note ? `<p class="small muted mt">${icon('edit', 13)} ${esc(last.detail.note)}</p>` : ''}</div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('tr.now')?.scrollIntoView({ block: 'center' });
+    ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-ev=x]')) ov.remove(); });
+  },
   'p-note'() {
     const wasPaused = P && !P.paused && P.phase !== 'countdown'; if (wasPaused) P.togglePause();
     const ov = document.createElement('div'); ov.className = 'sheet-bg'; ov.style.zIndex = '130';
