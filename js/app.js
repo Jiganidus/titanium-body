@@ -1,8 +1,8 @@
-import * as db from './db.js?v=31';
-import { icon, ICON_CHOICES } from './icons.js?v=31';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=31';
-import { Player } from './player.js?v=31';
-import * as voice from './voice.js?v=31';
+import * as db from './db.js?v=32';
+import { icon, ICON_CHOICES } from './icons.js?v=32';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=32';
+import { Player } from './player.js?v=32';
+import * as voice from './voice.js?v=32';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=31').then(r => r.json()), fetch('data/starter.json?v=31').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=32').then(r => r.json()), fetch('data/starter.json?v=32').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -452,7 +452,7 @@ function enableStepDrag() {
     const sw = target.closest('.sw'); if (!sw || target.closest('.ins')) return;
     start = { x, y };
     cancelWait();
-    if (target.closest('.grip')) { timer = setTimeout(() => { timer = null; begin(sw, start.y); }, 0); return; }
+    if (target.closest('.grip')) { begin(sw, y); return; }   // straight away: phones hold back timers while a finger is down
     timer = setTimeout(() => {   // held still: start picking steps, with this one ticked
       timer = null; blockClick = true; setTimeout(() => { blockClick = false; }, 600);
       navigator.vibrate?.(15);
@@ -1129,7 +1129,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '31';   // keep in step with the ?v= numbers
+const VERSION = '32';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
