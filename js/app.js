@@ -1,8 +1,8 @@
-import * as db from './db.js?v=30';
-import { icon, ICON_CHOICES } from './icons.js?v=30';
-import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=30';
-import { Player } from './player.js?v=30';
-import * as voice from './voice.js?v=30';
+import * as db from './db.js?v=31';
+import { icon, ICON_CHOICES } from './icons.js?v=31';
+import { dayKey, parseDay, addDays, personalStreak, teamStreak, nextRecipeId, pickWorkoutId, restDaysOfPlan, formFor, expandRecipe, expandBlocks, totalSecs, fmt, DAY_NAMES, FORMS } from './logic.js?v=31';
+import { Player } from './player.js?v=31';
+import * as voice from './voice.js?v=31';
 
 const FDB = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
 const $app = document.getElementById('app');
@@ -92,7 +92,7 @@ function topbar(title, right = '') {
 
 // ================================================================ data loading
 async function loadStatic() {
-  const [lib, starter] = await Promise.all([fetch('data/library.json?v=30').then(r => r.json()), fetch('data/starter.json?v=30').then(r => r.json())]);
+  const [lib, starter] = await Promise.all([fetch('data/library.json?v=31').then(r => r.json()), fetch('data/starter.json?v=31').then(r => r.json())]);
   S.lib = lib; S.libMap = new Map(lib.map(e => [e.id, e])); S.starter = starter;
 }
 async function loadMine() {
@@ -408,14 +408,25 @@ function enableStepDrag() {
   function cancelWait() { clearTimeout(timer); timer = null; }
   function begin(sw, y) {
     const all = wraps(), from = all.indexOf(sw);
-    drag = { sw, from, to: from, y0: y, all, h: sw.getBoundingClientRect().height,
-      mids: all.map(w => { const r = w.getBoundingClientRect(); return r.top + r.height / 2; }) };
+    const sy = window.scrollY;   // positions are kept in page terms, so the page can scroll mid-drag
+    drag = { sw, from, to: from, y0: y + sy, y, all, h: sw.getBoundingClientRect().height,
+      mids: all.map(w => { const r = w.getBoundingClientRect(); return r.top + sy + r.height / 2; }) };
     list.classList.add('dragging'); sw.classList.add('lifted');
     navigator.vibrate?.(15);
+    autoScroll();
+  }
+  /** While dragging near the top or bottom of the screen, scroll the page (faster the closer you are). */
+  function autoScroll() {
+    if (!drag) return;
+    const edge = 110, y = drag.y, vh = window.innerHeight;
+    const v = y < edge ? -Math.ceil(16 * (1 - y / edge)) : y > vh - edge ? Math.ceil(16 * (1 - (vh - y) / edge)) : 0;
+    if (v) { const before = window.scrollY; window.scrollBy(0, v); if (window.scrollY !== before) move(y); }
+    requestAnimationFrame(autoScroll);
   }
   function move(y) {
     if (!drag) return;
-    const dy = y - drag.y0, { all, from, h, mids } = drag;
+    drag.y = y;
+    const dy = y + window.scrollY - drag.y0, { all, from, h, mids } = drag;
     drag.sw.style.transform = `translateY(${dy}px)`;
     const centre = mids[from] + dy;
     let to = from;
@@ -1118,7 +1129,7 @@ function saveVoice(patch) {
 
 // ================================================================ player
 let P = null, run = null;
-const VERSION = '30';   // keep in step with the ?v= numbers
+const VERSION = '31';   // keep in step with the ?v= numbers
 async function startWorkout(r = todaysRecipe()) {
   if (!r) { toast('Pick or create a workout first.'); return go('workout'); }
   const steps = expandRecipe(r);
